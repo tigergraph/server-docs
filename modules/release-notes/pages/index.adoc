@@ -221,6 +221,8 @@ xref:4.2@tigergraph-server:data-loading:load-from-kafka-mm.adoc[] is still avail
 * Fixed an issue where GPE could fail to start because the vacuum service deleted an embedding snapshot that was still needed (CORE-6187).
 * Fixed an issue where cross-node RESTPP requests were blocked after a node repave because `nginx.conf` retained the old node IP addresses (TP-10885).
 * Fixed an issue where backup error messages reported a GSE failure when the failing replica was actually GPE (TP-11047).
+* Fixed an issue where GSE topic deletion commands could occasionally fail because of environment variable settings (CORE-6232).
+* Fixed an issue where RESTPP handler retirement could take longer than necessary in certain cases (CORE-6238).
 
 ==== Improvements
 
