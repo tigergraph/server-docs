@@ -96,7 +96,6 @@ Scalable storage and similarity search for vector attributes associated with ver
 
 * [4.2.5] Upgraded embedded NGINX to version 1.30.4 for upstream security and reliability fixes.
 
-
 === Security and Access Control Enhancements
 
 * *xref:4.2@tigergraph-server:user-access:jwt-token.adoc#_user_guide_overview[
@@ -212,6 +211,20 @@ xref:4.2@tigergraph-server:data-loading:load-from-kafka-mm.adoc[] is still avail
 ---
 
 == Fixed issues
+
+=== Fixed and Improved in 4.2.7
+
+==== Functionality
+
+* Fixed an issue where queries failed to install when the default value of a `DATETIME` parameter was provided as a string (GLE-13784).
+* Fixed an issue where queries could experience lock contention after a large number of vertices were deleted (CORE-6179).
+* Fixed an issue where GPE could fail to start because the vacuum service deleted an embedding snapshot that was still needed (CORE-6187).
+* Fixed an issue where cross-node RESTPP requests were blocked after a node repave because `nginx.conf` retained the old node IP addresses (TP-10885).
+* Fixed an issue where backup error messages reported a GSE failure when the failing replica was actually GPE (TP-11047).
+
+==== Improvements
+
+* Added the `RESTORE_RESET_SERVICES_TIMEOUT_SEC` setting, which controls how long a backup restore waits for GPE and GSE to reset. The default is 3 hours (CORE-6163).
 
 === Fixed and Improved in 4.2.6
 
