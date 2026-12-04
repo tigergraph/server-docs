@@ -230,11 +230,15 @@ xref:4.2@tigergraph-server:data-loading:load-from-kafka-mm.adoc[] is still avail
 
 ==== Security
 
+* Updated the bundled NGINX to 1.30.7 to fix a memory corruption flaw in the HTTP/2 module (CVE-2026-123007, "`NGINX2Root`"). HTTP/2 is not enabled in the default TigerGraph configuration. This update also addresses CVE-2026-123633, CVE-2026-123634, CVE-2026-121810, and CVE-2026-113425 (TP-11126).
+
 * Third-party Vulnerabilities NOT impacting TigerGraph:
 +
 Fixed the following security vulnerabilities: CVE-2026-10722, CVE-2026-108106, CVE-2026-111943, CVE-2026-116590, CVE-2026-119210, CVE-2026-119276, CVE-2026-119279, CVE-2026-119280, CVE-2026-119281, CVE-2026-56855, CVE-2026-56857, CVE-2026-56866, CVE-2026-59171, CVE-2026-63209, CVE-2026-78659, CVE-2026-78660, CVE-2026-78661, CVE-2026-78662, CVE-2026-78663, CVE-2026-78667, CVE-2026-78669, CVE-2026-93451, CVE-2026-94439, CVE-2026-94440, CVE-2026-94448, CVE-2026-97030, CVE-2026-97031, CVE-2026-97032, and CVE-2026-97045.
 +
-Third-party Vulnerability impacting TigerGraph: None.
+
+* Third-party Vulnerability impacting TigerGraph:
+** CVE-2026-114938 ("`Java4Shell`"): Updated the bundled Eclipse Temurin OpenJDK to 17.0.21.1+2 to fix a memory corruption flaw in the Java Base64 decoder on CPUs that support AVX-512 VBMI (GLE-13936).
 
 === Fixed and Improved in 4.2.6
 
