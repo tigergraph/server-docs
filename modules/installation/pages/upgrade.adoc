@@ -138,6 +138,33 @@ manually set to `true` using `gadmin config set`.
 gadmin crr start
 ----
 
+[#_upgrading_a_strict_region_aware_cluster]
+== Upgrading a Strict Region-Aware Cluster
+
+[WARNING]
+====
+If xref:cluster-and-ha-management:strict-region-aware.adoc[strict region-aware mode] is enabled on your cluster, do not upgrade to any 4.3.0 build, including 4.3.0-rc2.
+Remain on 4.2.7 until a 4.3.x release that supports strict region-aware mode is available.
+====
+
+Strict region-aware mode is available in TigerGraph 4.2.7. 4.3.0 builds do not support it.
+If you upgrade a strict-mode cluster to 4.3.0, the following can occur:
+
+* The upgrade moves the GPE and GSE Kafka topics back to the standard replica placement.
+With large amounts of data, this takes longer than the upgrade allows, and `./install.sh -U` fails at `gadmin init kafka -y` with exit code 88.
+Services such as GPE, GSE, GSQL, and RESTPP remain stopped.
+* If the upgrade succeeds, the cluster no longer has strict replica placement.
+
+To check whether strict mode is enabled, run:
+
+[source,console]
+----
+$ gadmin config get System.StrictMultiRegion.Enable
+----
+
+If the output is `true`, do not upgrade to 4.3.0.
+If an upgrade to 4.3.0 has already failed, contact TigerGraph Support.
+
 [#_rolling_upgrade]
 == Rolling Upgrade (Preview)
 
