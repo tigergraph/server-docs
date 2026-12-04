@@ -479,6 +479,13 @@ Third-party Vulnerability impacting TigerGraph: None
 |===
 ¦ Description ¦ Found In ¦ Workaround ¦ Fixed In
 
+¦After a `gadmin cluster expand` or `gadmin cluster shrink` operation completes, one or more RESTPP instances may be down even though the command reports that all steps completed successfully. Requests sent to an affected RESTPP instance fail until it is restarted.
+¦4.2.6
+a¦After the operation completes, run `gadmin status restpp`. If any RESTPP instance is not `Online`, start it with `gadmin start restpp`.
+
+For details, see xref:cluster-and-ha-management:expand-a-cluster.adoc#_verify_success_and_delete_temporary_files[Expand a Cluster] and xref:cluster-and-ha-management:shrink-a-cluster.adoc#_verify_success_and_delete_temporary_files[Shrink a Cluster].
+¦TBD
+
 ¦GraphStudio may over-enforce `READ_DATA` access controls, preventing users from executing path/search built-ins in Explore Graph when the traversal includes intermediate vertex or edge types for which they do not have `READ_DATA` access.
 ¦4.2.3
 a¦Use GSQL as a workaround, as it supports type-level `READ_DATA` access controls and is not subject to this over-enforcement.
