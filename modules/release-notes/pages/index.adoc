@@ -225,6 +225,7 @@ xref:4.2@tigergraph-server:data-loading:load-from-kafka-mm.adoc[] is still avail
 * Fixed an issue where backup error messages reported a GSE failure when the failing replica was actually GPE (TP-11047).
 * Fixed an issue where GSE topic deletion commands could occasionally fail because of environment variable settings (CORE-6232).
 * Fixed an issue where RESTPP handler retirement could take longer than necessary in certain cases (CORE-6238).
+* Fixed an issue where a query writing output to an `s3://` file returned a generic error on an S3 write failure and could leave a partial object in S3. The query now returns error code `GSQL-5301` with the AWS error reason and cancels its incomplete uploads (GLE-13707).
 
 ==== Improvements
 
