@@ -1,13 +1,43 @@
 = Strict Region-Aware Mode
-:description: Configure strict replica placement across three regions and optionally exclude one region from the engine.
+:description: Run active-active high availability across three regions, with write performance close to a single-region cluster.
 
-Strict region-aware mode is an extension of xref:region-aware.adoc[Region Awareness].
-It allows a single TigerGraph cluster to run across three geographically separate regions and continue serving requests when an entire region fails.
+Strict region-aware mode provides active-active high availability across three regions.
+A single TigerGraph cluster serves reads and writes from all regions and continues to operate when an entire region fails.
+When one region is excluded from the engine, write performance is close to that of a single-region cluster.
 
-== Overview
+== Regions and zones
 
-A region-aware cluster provides high availability at the region or zone level rather than the node level.
-Strict region-aware mode adds the following behavior:
+The following terms are used throughout this page.
+
+Region:: A geographic location, such as a cloud region.
+In strict mode, a host's region is the prefix of its `Region` value in `System.HostList`: `r1`, `r2`, or `r3`.
+
+Zone:: A placement unit within a region, such as a data center or an availability zone.
+Hosts with the same full `Region` value belong to the same zone.
+Hosts with the same prefix but different suffixes belong to different zones of the same region.
+
+[source,json]
+----
+[
+  {"Hostname": "10.244.5.15",  "ID": "m1", "Region": "r1-us-east-1"},
+  {"Hostname": "10.244.5.16",  "ID": "m2", "Region": "r1-us-east-2"},
+  {"Hostname": "10.244.3.240", "ID": "m3", "Region": "r2-us-west-1"},
+  {"Hostname": "10.244.1.34",  "ID": "m4", "Region": "r3-us-west-2"}
+]
+----
+
+In this example, `m1` and `m2` are in region `r1` but in different zones.
+`m3` is in region `r2`, and `m4` is in region `r3`.
+
+IMPORTANT: When strict mode is enabled, `Region` values must start with `r1-`, `r2-`, or `r3-` and must be in lowercase.
+For example, use `r1-us-east-1`, not `R1-US-EAST-1`.
+
+== Region awareness
+
+A standard xref:ha-overview.adoc[High Availability (HA)] cluster tolerates the failure of individual nodes.
+A xref:region-aware.adoc[region-aware] cluster tolerates the failure of an entire region by distributing service replicas across regions, so that each region keeps at least one replica of every GPE partition and ZK and ETCD keep a majority.
+
+Strict region-aware mode builds on region awareness and adds the following behavior:
 
 * The replicas of each partition are distributed across all three regions, so that every region can hold every partition.
 * Kafka leaders are placed in region `r1` when possible, then `r2`, then `r3`.
@@ -18,8 +48,47 @@ Strict region-aware mode adds the following behavior:
 GPE waits for an acknowledgment from every replica before it completes a write.
 When one region is distant from the others, each write incurs cross-region latency.
 
-Excluding that region from GPE and GSE removes it from the write path.
+Excluding that region from GPE and GSE removes it from the write path, so writes are acknowledged within the two remaining regions.
 The excluded region continues to run Kafka, RESTPP, and all other services.
+
+== Choose a deployment model
+
+[cols="1,2,2,2",options="header"]
+|===
+| | Region awareness | Strict region-aware mode | xref:crr-index.adoc[Cross-Region Replication (CRR)]
+
+| Clusters
+| One read-write cluster
+| One read-write cluster
+| One read-write primary cluster and one or more read-only DR clusters
+
+| Regions
+| At least 3 regions or zones
+| Exactly 3 regions
+| One region per cluster
+
+| Host layout
+| Hosts distributed evenly, with a difference of no more than 1 between regions
+| `N/N/N`, `2N/N/N`, or `2N/2N/N` (see <<_layout_rules,Layout rules>>)
+| Independent per cluster, with the same partitioning factor
+
+| Failover
+| Automatic
+| Automatic
+| Manual
+
+| Write latency
+| Includes cross-region acknowledgment
+| Close to single-region when one region is excluded from the engine
+| Single-region on the primary; replication to DR clusters is asynchronous
+
+| Use when
+| You need tolerance of a region or zone failure without strict placement rules.
+| You need active-active HA across three regions with low write latency.
+| You need disaster recovery, data residency, or Blue/Green deployments.
+|===
+
+Region awareness and CRR can be enabled together.
 
 == Prerequisites
 
@@ -29,38 +98,7 @@ See xref:region-aware.adoc#_enable_region_aware[Enable Region Aware].
 * The hosts are distributed across exactly three regions.
 * Each host's `Region` value starts with `r1-`, `r2-`, or `r3-` and is in lowercase.
 
-IMPORTANT: When strict mode is enabled, `Region` values must be in lowercase.
-For example, use `r1-us-east-1`, not `R1-US-EAST-1`.
-
-== Terminology
-
-=== Region
-
-A region is identified by the prefix of a host's `Region` value in `System.HostList`: `r1`, `r2`, or `r3`.
-
-[source,json]
-----
-[
-  {"Hostname": "10.244.5.15",  "ID": "m1", "Region": "r1-us-east-1"},
-  {"Hostname": "10.244.3.240", "ID": "m2", "Region": "r2-us-west-1"},
-  {"Hostname": "10.244.1.34",  "ID": "m3", "Region": "r3-us-west-2"}
-]
-----
-
-=== Zone
-
-A zone is a placement unit within a region, such as a data center or an availability zone.
-Hosts with the same full `Region` value belong to the same zone.
-Hosts with the same prefix but different suffixes belong to different zones of the same region.
-
-[source,text]
-----
-r1-us-east-1, r1-us-east-2   # Region r1, two zones
-r2-us-west-1, r2-us-west-2   # Region r2, two zones
-r3-us-central                # Region r3, one zone
-----
-
-GPE and GSE replicas are assigned round-robin across the zones of a region, so replicas of the same partition are placed in different zones.
+== Plan the layout
 
 === Layout terms
 
@@ -84,15 +122,20 @@ GPE and GSE replicas are assigned round-robin across the zones of a region, so r
 | xref:ha-cluster.adoc[Partitioning factor], calculated as E / HA.
 |===
 
-== Enable strict region-aware mode
+=== Layout rules
 
-=== Step 1: Plan the layout
+A strict region-aware cluster must meet all of the following rules:
 
-Select the layout, the replication factor, and the region to exclude, if any.
-Verify that the plan meets all <<_layout_rules,layout rules>>.
+. The layout must be `N/N/N`, `2N/N/N`, or `2N/2N/N`.
+. E must be a multiple of HA, so that each engine host holds exactly one replica.
+. At most one region can be excluded, and it must be a smallest region.
+Exclusion applies to an entire region, not to a zone.
+. Each host must belong to `r1`, `r2`, or `r3`, and region names must be in lowercase.
+. Each region, including the excluded region, must have at least P hosts.
+. HA = 2 is supported only when one region is excluded.
 
 [caption=]
-.Example
+.Example: 3/3/3 layout with HA = 3
 ====
 A cluster has 9 hosts in a `3/3/3` layout, with HA = 3 and no excluded region.
 
@@ -104,7 +147,37 @@ A cluster has 9 hosts in a `3/3/3` layout, with HA = 3 and no excluded region.
 The layout is valid.
 ====
 
-=== Step 2: Configure host regions
+=== Layout examples
+
+[cols="1,1,1,1,4",options="header"]
+|===
+| Layout | Excluded region | HA | P | Result
+
+| 3/3/3 | – | 3 | 3 | Allowed
+| 2/1/1 | – | 4 | 1 | Allowed
+| 4/4/2 | – | 5 | 2 | Allowed
+| 2/2/2 | `r3` | 2 | 2 | Allowed. Each partition has one replica in `r1` and one in `r2`.
+| 4/3/2 | – | 3 | 3 | Rejected. The layout is not a supported shape (rule 1).
+| 4/4/2 | – | 3 | – | Rejected. E = 10 is not a multiple of 3 (rule 2).
+| 4/4/2 | `r1` | 4 | – | Rejected. `r1` is not a smallest region (rule 3).
+| 6/6/3 | – | 3 | 5 | Rejected. `r3` has 3 hosts, fewer than P = 5 (rule 5).
+| 2/2/2 | – | 2 | – | Rejected. HA = 2 requires an excluded region (rule 6).
+| 4/4/2 | `r3` | 2 | 4 | Rejected. `r3` has 2 hosts, fewer than P = 4 (rule 5).
+|===
+
+=== Zone resilience
+
+GPE and GSE replicas are assigned round-robin across the zones of a region, so replicas of the same partition are placed in different zones.
+
+A region is zone-resilient when each of its zones has at least P hosts.
+In this configuration, each zone holds one replica of every partition, and the remaining zones can serve queries if one zone fails.
+
+TIP: Provision zones of equal size.
+If zones differ in size, the loss of the larger zone affects more partitions, which must then fetch data from another region.
+
+== Enable strict region-aware mode
+
+=== Step 1: Configure host regions
 
 Verify the `Region` value of each host:
 
@@ -121,7 +194,7 @@ $ gadmin config entry System.HostList
 $ gadmin config apply -y
 ----
 
-=== Step 3: Enable strict mode
+=== Step 2: Enable strict mode
 
 ==== During installation
 
@@ -164,7 +237,7 @@ $ gadmin cluster expand --engine-exclude-region-prefix="r3"
 
 NOTE: If the new layout violates any rule, the resize is rejected and the cluster remains unchanged.
 
-=== Step 4: Verify the configuration
+=== Step 3: Verify the configuration
 
 [source,console]
 ----
@@ -187,47 +260,10 @@ Requires `System.RegionAware` to be `true`; otherwise, strict mode is not applie
 Requires `System.StrictMultiRegion.Enable` to be `true`; otherwise, GPE and GSE run in all regions.
 |===
 
-== Layout rules
-
-A strict region-aware cluster must meet all of the following rules:
-
-. The layout must be `N/N/N`, `2N/N/N`, or `2N/2N/N`.
-. E must be a multiple of HA, so that each engine host holds exactly one replica.
-. At most one region can be excluded, and it must be a smallest region.
-Exclusion applies to an entire region, not to a zone.
-. Each host must belong to `r1`, `r2`, or `r3`, and region names must be in lowercase.
-. Each region, including the excluded region, must have at least P hosts.
-. HA = 2 is supported only when one region is excluded.
-
-=== Examples
-
-[cols="1,1,1,1,4",options="header"]
-|===
-| Layout | Excluded region | HA | P | Result
-
-| 3/3/3 | – | 3 | 3 | Allowed
-| 2/1/1 | – | 4 | 1 | Allowed
-| 4/4/2 | – | 5 | 2 | Allowed
-| 2/2/2 | `r3` | 2 | 2 | Allowed. Each partition has one replica in `r1` and one in `r2`.
-| 4/3/2 | – | 3 | 3 | Rejected. The layout is not a supported shape (rule 1).
-| 4/4/2 | – | 3 | – | Rejected. E = 10 is not a multiple of 3 (rule 2).
-| 4/4/2 | `r1` | 4 | – | Rejected. `r1` is not a smallest region (rule 3).
-| 6/6/3 | – | 3 | 5 | Rejected. `r3` has 3 hosts, fewer than P = 5 (rule 5).
-| 2/2/2 | – | 2 | – | Rejected. HA = 2 requires an excluded region (rule 6).
-| 4/4/2 | `r3` | 2 | 4 | Rejected. `r3` has 2 hosts, fewer than P = 4 (rule 5).
-|===
-
-== Zone resilience
-
-A region is zone-resilient when each of its zones has at least P hosts.
-In this configuration, each zone holds one replica of every partition, and the remaining zones can serve queries if one zone fails.
-
-TIP: Provision zones of equal size.
-If zones differ in size, the loss of the larger zone affects more partitions, which must then fetch data from another region.
-
 == See also
 
 * xref:region-aware.adoc[]
+* xref:crr-index.adoc[]
 * xref:ha-cluster.adoc[]
 * xref:expand-a-cluster.adoc[]
 * xref:shrink-a-cluster.adoc[]
