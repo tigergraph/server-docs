@@ -1,19 +1,28 @@
 = Strict Region-Aware Mode
-:description: Run active-active high availability across three regions, with write performance close to a single-region cluster.
+:description: Active-active high availability across three regions with enforced replica placement and optional graph engine exclusion.
 
-Strict region-aware mode provides active-active high availability across three regions.
-A single TigerGraph cluster serves reads and writes from all regions and continues to operate when an entire region fails.
-When one region is excluded from the engine, write performance is close to that of a single-region cluster.
+Introduced in TigerGraph 4.2.7, Strict Region-Aware Mode extends TigerGraph's existing xref:region-aware.adoc[Region Awareness] capability to provide active-active high availability across three regions, with enforced replica placement rules and greater control over graph engine deployment.
 
-IMPORTANT: Don't upgrade a strict region-aware cluster to TigerGraph 4.3.0, including 4.3.0-rc2.
-See xref:#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+It is designed for enterprises that operate geographically distributed production environments and require resilience against regional failures while minimizing the performance impact of cross-region communication.
+
+Strict Region-Aware Mode allows you to deploy a single TigerGraph cluster across three regions.
+You can run the graph engine (GPE and GSE) in all three regions, or exclude one region from graph engine deployment to reduce cross-region write latency.
+
+== Key benefits
+
+* *Regional high availability:* Maintain database availability during a single-region failure in supported cluster configurations.
+* *Active-active architecture:* Serve read and write requests through a single geographically distributed TigerGraph cluster.
+* *Predictable replica placement:* Enforce regional replica placement rules to ensure a consistent and resilient cluster topology.
+* *Even Kafka replication:* Distribute the replicas of data ingestion Kafka topics evenly across the three regions, so that no single region bears a disproportionate share of storage or replication traffic.
+* *Automatic recovery:* Return Kafka topic leadership to the preferred region automatically when a failed region comes back online, with no manual intervention.
+* *Optimized write performance:* Optionally exclude a geographically distant region from the graph engine's write acknowledgment path. When the remaining two regions are geographically close, write latency is close to that of a single-region cluster.
+* *Flexible deployment topology:* Support balanced and asymmetric host distributions across three regions.
+* *Zone-level resilience:* Provide additional resilience within individual regions when the required <<_zone_resilience,zone topology>> is configured.
 
 == Regions and zones
 
-The following terms are used throughout this page.
-
 Region:: A geographic location, such as a cloud region.
-In strict mode, a host's region is the prefix of its `Region` value in `System.HostList`: `r1`, `r2`, or `r3`.
+A host's region is the prefix of its `Region` value in `System.HostList`: `r1`, `r2`, or `r3`.
 
 Zone:: A placement unit within a region, such as a data center or an availability zone.
 Hosts with the same full `Region` value belong to the same zone.
@@ -32,33 +41,31 @@ Hosts with the same prefix but different suffixes belong to different zones of t
 In this example, `m1` and `m2` are in region `r1` but in different zones.
 `m3` is in region `r2`, and `m4` is in region `r3`.
 
-IMPORTANT: When strict mode is enabled, `Region` values must start with `r1-`, `r2-`, or `r3-` and must be in lowercase.
+IMPORTANT: `Region` values must start with `r1-`, `r2-`, or `r3-` and must be in lowercase.
 For example, use `r1-us-east-1`, not `R1-US-EAST-1`.
 
-== Region awareness
+== How Strict Region-Aware Mode works
 
-A standard xref:ha-overview.adoc[High Availability (HA)] cluster tolerates the failure of individual nodes.
-A xref:region-aware.adoc[region-aware] cluster tolerates the failure of an entire region by distributing service replicas across regions, so that each region keeps at least one replica of every GPE partition and ZK and ETCD keep a majority.
+Standard region awareness distributes service replicas across regions so that the cluster tolerates the failure of an entire region.
+Strict Region-Aware Mode adds the following enforced behavior:
 
-Strict region-aware mode builds on region awareness and adds the following behavior:
+* *Replica placement:* The replicas of each partition are distributed across all three regions, so that every region can hold a full copy of the data and serve queries without retrieving data from other regions.
+* *Layout validation:* Installation and cluster resize operations that violate the <<_layout_rules,layout rules>> are rejected.
+* *Kafka leader placement:* Kafka leaders are placed in region `r1` when possible, then `r2`, then `r3`.
+When a failed region comes back online, leadership automatically returns to the preferred region.
+* *Graph engine exclusion:* GPE waits for an acknowledgment from every replica before it completes a write.
+Excluding a distant region from GPE and GSE removes it from this path, so writes are acknowledged within the two remaining regions.
+Queries are not served from the excluded region, but it continues to run Kafka, RESTPP, and all other services.
 
-* The replicas of each partition are distributed across all three regions, so that every region can hold every partition.
-* Kafka leaders are placed in region `r1` when possible, then `r2`, then `r3`.
-* One region can optionally be excluded from running GPE and GSE.
+== When to use Strict Region-Aware Mode
 
-=== Engine region exclusion
+Use Strict Region-Aware Mode when you require high availability across geographically distributed data centers or cloud regions, predictable service and replica placement, and control over the trade-off between regional redundancy and write performance.
 
-GPE waits for an acknowledgment from every replica before it completes a write.
-When one region is distant from the others, each write incurs cross-region latency.
-
-Excluding that region from GPE and GSE removes it from the write path, so writes are acknowledged within the two remaining regions.
-The excluded region continues to run Kafka, RESTPP, and all other services.
-
-== Choose a deployment model
+The following table compares Strict Region-Aware Mode with Region Awareness and Cross-Region Replication (CRR).
 
 [cols="1,2,2,2",options="header"]
 |===
-| | Region awareness | Strict region-aware mode | xref:crr-index.adoc[Cross-Region Replication (CRR)]
+| | Region Awareness | Strict Region-Aware Mode | xref:crr-index.adoc[CRR]
 
 | Clusters
 | One read-write cluster
@@ -72,7 +79,7 @@ The excluded region continues to run Kafka, RESTPP, and all other services.
 
 | Host layout
 | Hosts distributed evenly, with a difference of no more than 1 between regions
-| `N/N/N`, `2N/N/N`, or `2N/2N/N` (see <<_layout_rules,Layout rules>>)
+| `N/N/N`, `2N/N/N`, or `2N/2N/N`
 | Independent per cluster, with the same partitioning factor
 
 | Failover
@@ -82,24 +89,21 @@ The excluded region continues to run Kafka, RESTPP, and all other services.
 
 | Write latency
 | Includes cross-region acknowledgment
-| Close to single-region when one region is excluded from the engine
+| Close to single-region when one region is excluded and the remaining two regions are geographically close
 | Single-region on the primary; replication to DR clusters is asynchronous
 
 | Use when
 | You need tolerance of a region or zone failure without strict placement rules.
-| You need active-active HA across three regions with low write latency.
+| You need active-active HA across three regions with controlled replica placement and write latency.
 | You need disaster recovery, data residency, or Blue/Green deployments.
 |===
-
-Region awareness and CRR can be enabled together.
 
 == Prerequisites
 
 * The cluster meets the xref:ha-cluster.adoc#_system_requirements[High Availability cluster requirements].
 * Region awareness is enabled (`System.RegionAware` is `true`).
 See xref:region-aware.adoc#_enable_region_aware[Enable Region Aware].
-* The hosts are distributed across exactly three regions.
-* Each host's `Region` value starts with `r1-`, `r2-`, or `r3-` and is in lowercase.
+* The hosts are distributed across exactly three regions, and each host's `Region` value follows the <<_regions_and_zones,naming requirements>>.
 
 == Plan the layout
 
@@ -133,7 +137,7 @@ A strict region-aware cluster must meet all of the following rules:
 . E must be a multiple of HA, so that each engine host holds exactly one replica.
 . At most one region can be excluded, and it must be a smallest region.
 Exclusion applies to an entire region, not to a zone.
-. Each host must belong to `r1`, `r2`, or `r3`, and region names must be in lowercase.
+. Each host must belong to `r1`, `r2`, or `r3`.
 . Each region, including the excluded region, must have at least P hosts.
 . HA = 2 is supported only when one region is excluded.
 
@@ -178,7 +182,7 @@ In this configuration, each zone holds one replica of every partition, and the r
 TIP: Provision zones of equal size.
 If zones differ in size, the loss of the larger zone affects more partitions, which must then fetch data from another region.
 
-== Enable strict region-aware mode
+== Enable Strict Region-Aware Mode
 
 === Step 1: Configure host regions
 
@@ -201,7 +205,7 @@ $ gadmin config apply -y
 
 ==== During installation
 
-The installer prompts you to enable strict region-aware mode and to select a region to exclude from the engine.
+The installer prompts you to enable Strict Region-Aware Mode and to select a region to exclude from the graph engine.
 See xref:installation:bare-metal-install.adoc[].
 
 ==== After installation
@@ -214,13 +218,11 @@ Run xref:expand-a-cluster.adoc[`gadmin cluster expand`] or xref:shrink-a-cluster
 
 | `--strict-multi-region`
 | Boolean
-| Enables strict region-aware mode.
-The new layout is validated against all <<_layout_rules,layout rules>>.
+| Enables Strict Region-Aware Mode.
 
 | `--engine-exclude-region-prefix`
 | String
 | Region to exclude from running GPE and GSE: `r1`, `r2`, or `r3`.
-The region must be a smallest region.
 |===
 
 To enable strict mode and exclude `r3` during a resize, run:
@@ -238,7 +240,8 @@ To exclude a region on a cluster that already runs in strict mode, run:
 $ gadmin cluster expand --engine-exclude-region-prefix="r3"
 ----
 
-NOTE: If the new layout violates any rule, the resize is rejected and the cluster remains unchanged.
+NOTE: The new layout is validated against all <<_layout_rules,layout rules>>.
+If it violates any rule, the resize is rejected and the cluster remains unchanged.
 
 === Step 3: Verify the configuration
 
@@ -248,30 +251,19 @@ $ gadmin config get System.StrictMultiRegion.Enable
 $ gadmin config get System.StrictMultiRegion.EngineExcludeRegionPrefix
 ----
 
-[#_upgrade_a_strict_region_aware_cluster]
 == Upgrade a strict region-aware cluster
 
-[WARNING]
-====
-Don't upgrade a strict region-aware cluster to TigerGraph 4.3.0, including 4.3.0-rc2.
-====
+TigerGraph 4.3.0 does not support Strict Region-Aware Mode.
+Upgrading a cluster with strict mode enabled to 4.3.0, including 4.3.0-rc2, can fail at `gadmin init kafka -y` with exit code 88.
+If the upgrade completes, the GPE and GSE Kafka topics are moved to standard replica placement, and the cluster no longer uses strict replica placement.
 
-TigerGraph 4.3.0 doesn't support strict region-aware mode.
-During an upgrade to 4.3.0, the GPE and GSE Kafka topics are moved back to the standard replica placement, and the following can occur:
+To upgrade to 4.3.0, disable Strict Region-Aware Mode before you start the upgrade:
 
-* On a cluster with a large amount of data, the move takes longer than the upgrade waits for it, and the upgrade fails at `gadmin init kafka -y` with exit code 88.
-* If the upgrade completes, the cluster no longer uses strict replica placement.
-
-To check whether strict mode is enabled, run:
-
+// TODO: Confirm the disable command with engineering before merge.
 [source,console]
 ----
-$ gadmin config get System.StrictMultiRegion.Enable
+$ gadmin cluster expand --strict-multi-region=false
 ----
-
-If the output is `true`, disable strict region-aware mode before you upgrade to 4.3.0.
-
-If an upgrade to 4.3.0 has already failed, contact TigerGraph Support.
 
 == Configuration parameters
 
@@ -280,7 +272,7 @@ If an upgrade to 4.3.0 has already failed, contact TigerGraph Support.
 | Parameter | Description
 
 | `System.StrictMultiRegion.Enable`
-| (Boolean) Enables or disables strict region-aware mode.
+| (Boolean) Enables or disables Strict Region-Aware Mode.
 Requires `System.RegionAware` to be `true`; otherwise, strict mode is not applied.
 
 | `System.StrictMultiRegion.&#8203;EngineExcludeRegionPrefix`
@@ -295,3 +287,4 @@ Requires `System.StrictMultiRegion.Enable` to be `true`; otherwise, GPE and GSE 
 * xref:ha-cluster.adoc[]
 * xref:expand-a-cluster.adoc[]
 * xref:shrink-a-cluster.adoc[]
+* xref:installation:upgrade.adoc[]
