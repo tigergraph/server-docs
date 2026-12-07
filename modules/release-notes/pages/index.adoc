@@ -480,6 +480,15 @@ Third-party Vulnerability impacting TigerGraph: None
 |===
 ¦ Description ¦ Found In ¦ Workaround ¦ Fixed In
 
+¦Upgrading a cluster that has xref:cluster-and-ha-management:strict-region-aware.adoc[strict region-aware mode] enabled to TigerGraph 4.3.0, including 4.3.0-rc2, can fail at `gadmin init kafka -y` with exit code 88.
+4.3.0 doesn't support strict mode, so the upgrade moves the GPE and GSE Kafka topics back to the standard replica placement.
+If the upgrade completes, the cluster no longer uses strict replica placement.
+¦4.2.7
+a¦Disable strict region-aware mode before you upgrade to 4.3.0.
+
+For details, see xref:cluster-and-ha-management:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+¦TBD
+
 ¦After a `gadmin cluster expand` or `gadmin cluster shrink` operation completes, one or more RESTPP instances may be down even though the command reports that all steps completed successfully. Requests sent to an affected RESTPP instance fail until it is restarted.
 ¦4.2.6
 a¦After the operation completes, run `gadmin status restpp`. If any RESTPP instance is not `Online`, start it with `gadmin start restpp`.
