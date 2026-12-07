@@ -5,6 +5,9 @@ Strict region-aware mode provides active-active high availability across three r
 A single TigerGraph cluster serves reads and writes from all regions and continues to operate when an entire region fails.
 When one region is excluded from the engine, write performance is close to that of a single-region cluster.
 
+IMPORTANT: Don't upgrade a strict region-aware cluster to TigerGraph 4.3.0, including 4.3.0-rc2.
+See xref:#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+
 == Regions and zones
 
 The following terms are used throughout this page.
@@ -244,6 +247,31 @@ NOTE: If the new layout violates any rule, the resize is rejected and the cluste
 $ gadmin config get System.StrictMultiRegion.Enable
 $ gadmin config get System.StrictMultiRegion.EngineExcludeRegionPrefix
 ----
+
+[#_upgrade_a_strict_region_aware_cluster]
+== Upgrade a strict region-aware cluster
+
+[WARNING]
+====
+Don't upgrade a strict region-aware cluster to TigerGraph 4.3.0, including 4.3.0-rc2.
+====
+
+TigerGraph 4.3.0 doesn't support strict region-aware mode.
+During an upgrade to 4.3.0, the GPE and GSE Kafka topics are moved back to the standard replica placement, and the following can occur:
+
+* On a cluster with a large amount of data, the move takes longer than the upgrade waits for it, and the upgrade fails at `gadmin init kafka -y` with exit code 88.
+* If the upgrade completes, the cluster no longer uses strict replica placement.
+
+To check whether strict mode is enabled, run:
+
+[source,console]
+----
+$ gadmin config get System.StrictMultiRegion.Enable
+----
+
+If the output is `true`, disable strict region-aware mode before you upgrade to 4.3.0.
+
+If an upgrade to 4.3.0 has already failed, contact TigerGraph Support.
 
 == Configuration parameters
 
