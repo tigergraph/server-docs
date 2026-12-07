@@ -11,7 +11,8 @@ You can run the graph engine (GPE and GSE) in all three regions, or exclude one 
 == Key benefits
 
 * *Regional high availability:* Maintain database availability during a single-region failure in supported cluster configurations.
-* *Active-active architecture:* Serve read and write requests through a single geographically distributed TigerGraph cluster.
+* *Active-active architecture:* Serve read and write requests from all three regions through a single geographically distributed TigerGraph cluster, with no standby region.
+This applies even when one region is excluded from the graph engine.
 * *Predictable replica placement:* Enforce regional replica placement rules to ensure a consistent and resilient cluster topology.
 * *Even Kafka replication:* Distribute the replicas of data ingestion Kafka topics evenly across the three regions, so that no single region bears a disproportionate share of storage or replication traffic.
 * *Automatic recovery:* Return Kafka topic leadership to the preferred region automatically when a failed region comes back online, with no manual intervention.
@@ -55,7 +56,8 @@ Strict Region-Aware Mode adds the following enforced behavior:
 When a failed region comes back online, leadership automatically returns to the preferred region.
 * *Graph engine exclusion:* GPE waits for an acknowledgment from every replica before it completes a write.
 Excluding a distant region from GPE and GSE removes it from this path, so writes are acknowledged within the two remaining regions.
-Queries are not served from the excluded region, but it continues to run Kafka, RESTPP, and all other services.
+The excluded region continues to run Kafka, RESTPP, and all other services.
+RESTPP in the excluded region accepts read and write requests and sends them to a GPE in one of the other two regions, using xref:system-management:workload-management.adoc#_round_robin_routing[round-robin routing].
 
 == When to use Strict Region-Aware Mode
 
