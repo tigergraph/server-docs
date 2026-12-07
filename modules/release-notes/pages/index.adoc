@@ -98,6 +98,10 @@ Scalable storage and similarity search for vector attributes associated with ver
 
 * [4.2.7] Added support for *xref:4.2@tigergraph-server:installation:hw-and-sw-requirements.adoc#_certified_operating_systems[RHEL 9.9]*.
 
+* [4.2.7] Upgraded the bundled OpenJDK from 17.0.20+8 to 17.0.21.1+2, Go from 1.26.9 to 1.26.10, NGINX from 1.30.4 to 1.30.7, and etcd from 3.5.34 to 3.5.35.
+
+* [4.2.7] Added *xref:4.2@tigergraph-server:cluster-and-ha-management:strict-region-aware.adoc[strict region-aware mode]*, which distributes the replicas of each partition across three regions and can exclude one region from running GPE and GSE to reduce cross-region write latency.
+
 === Security and Access Control Enhancements
 
 * *xref:4.2@tigergraph-server:user-access:jwt-token.adoc#_user_guide_overview[
@@ -144,7 +148,6 @@ JWT authentication] for all REST endpoints*, including GSQL endpoints.
 * [4.2.6] Added support for *xref:4.2@tigergraph-server:API:index.adoc#_compressed_responses[gzip-compressed query responses]* from RESTPP to the client, reducing transfer size for large results over low-bandwidth connections.
 
 * [4.2.6] Added support for *xref:4.2@tigergraph-server:API:index.adoc#_compressed_responses[zstd-compressed query responses]* from RESTPP to the client. Zstd compression can be requested through the RESTPP query endpoint or the GSQL `RUN QUERY` command.
-
 
 === Query Language Enhancements
 
@@ -213,6 +216,35 @@ xref:4.2@tigergraph-server:data-loading:load-from-kafka-mm.adoc[] is still avail
 ---
 
 == Fixed issues
+
+=== Fixed and Improved in 4.2.7
+
+==== Functionality
+
+* Fixed an issue where queries failed to install when the default value of a `DATETIME` parameter was provided as a string (GLE-13784).
+* Fixed an issue where queries could experience lock contention after a large number of vertices were deleted (CORE-6179).
+* Fixed an issue where GPE could fail to start because the vacuum service deleted an embedding snapshot that was still needed (CORE-6187).
+* Fixed an issue where cross-node RESTPP requests were blocked after a node repave because `nginx.conf` retained the old node IP addresses (TP-10885).
+* Fixed an issue where backup error messages reported a GSE failure when the failing replica was actually GPE (TP-11047).
+* Fixed an issue where GSE topic deletion commands could occasionally fail because of environment variable settings (CORE-6232).
+* Fixed an issue where RESTPP handler retirement could take longer than necessary in certain cases (CORE-6238).
+* Fixed an issue where a query writing output to an `s3://` file returned a generic error on an S3 write failure and could leave a partial object in S3. The query now returns error code `GSQL-5301` with the AWS error reason and cancels its incomplete uploads (GLE-13707).
+
+==== Improvements
+
+* Added the `RESTORE_RESET_SERVICES_TIMEOUT_SEC` setting, which controls how long a backup restore waits for GPE and GSE to reset. The default is 3 hours (CORE-6163).
+
+==== Security
+
+* Updated the bundled NGINX to 1.30.7 to fix a memory corruption flaw in the HTTP/2 module (CVE-2026-123007, "`NGINX2Root`"). HTTP/2 is not enabled in the default TigerGraph configuration. This update also addresses CVE-2026-123633, CVE-2026-123634, CVE-2026-121810, and CVE-2026-113425 (TP-11126).
+
+* Third-party Vulnerabilities NOT impacting TigerGraph:
++
+Fixed the following security vulnerabilities: CVE-2026-10722, CVE-2026-108106, CVE-2026-111943, CVE-2026-116590, CVE-2026-119210, CVE-2026-119276, CVE-2026-119279, CVE-2026-119280, CVE-2026-119281, CVE-2026-56855, CVE-2026-56857, CVE-2026-56866, CVE-2026-59171, CVE-2026-63209, CVE-2026-78659, CVE-2026-78660, CVE-2026-78661, CVE-2026-78662, CVE-2026-78663, CVE-2026-78667, CVE-2026-78669, CVE-2026-93451, CVE-2026-94439, CVE-2026-94440, CVE-2026-94448, CVE-2026-97030, CVE-2026-97031, CVE-2026-97032, and CVE-2026-97045.
++
+
+* Third-party Vulnerability impacting TigerGraph:
+** CVE-2026-114938 ("`Java4Shell`"): Updated the bundled Eclipse Temurin OpenJDK to 17.0.21.1+2 to fix a memory corruption flaw in the Java Base64 decoder on CPUs that support AVX-512 VBMI (GLE-13936).
 
 === Fixed and Improved in 4.2.6
 
@@ -449,6 +481,22 @@ Third-party Vulnerability impacting TigerGraph: None
 [%autowidth, cols="4", separator=¦]
 |===
 ¦ Description ¦ Found In ¦ Workaround ¦ Fixed In
+
+¦Upgrading a cluster that has xref:cluster-and-ha-management:strict-region-aware.adoc[strict region-aware mode] enabled to TigerGraph 4.3.0, including 4.3.0-rc2, can fail at `gadmin init kafka -y` with exit code 88.
+4.3.0 doesn't support strict mode, so the upgrade moves the GPE and GSE Kafka topics back to the standard replica placement.
+If the upgrade completes, the cluster no longer uses strict replica placement.
+¦4.2.7
+a¦Disable strict region-aware mode before you upgrade to 4.3.0.
+
+For details, see xref:cluster-and-ha-management:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+¦TBD
+
+¦After a `gadmin cluster expand` or `gadmin cluster shrink` operation completes, one or more RESTPP instances may be down even though the command reports that all steps completed successfully. Requests sent to an affected RESTPP instance fail until it is restarted.
+¦4.2.6
+a¦After the operation completes, run `gadmin status restpp`. If any RESTPP instance is not `Online`, start it with `gadmin start restpp`.
+
+For details, see xref:cluster-and-ha-management:expand-a-cluster.adoc#_verify_success_and_delete_temporary_files[Expand a Cluster] and xref:cluster-and-ha-management:shrink-a-cluster.adoc#_verify_success_and_delete_temporary_files[Shrink a Cluster].
+¦TBD
 
 ¦GraphStudio may over-enforce `READ_DATA` access controls, preventing users from executing path/search built-ins in Explore Graph when the traversal includes intermediate vertex or edge types for which they do not have `READ_DATA` access.
 ¦4.2.3
