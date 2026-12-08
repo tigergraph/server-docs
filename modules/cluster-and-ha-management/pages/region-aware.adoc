@@ -225,7 +225,24 @@ Disable region-awareness via xref:expand-a-cluster.adoc[Cluster Expand]
 $ gadmin cluster expand --region-aware=false
 ----
 
-== Upgrade Considerations
+== Limitations
 
-IMPORTANT: If xref:strict-region-aware.adoc[strict region-aware mode] is enabled, disable it before you upgrade the cluster to 4.3.0, including 4.3.0-rc2.
-For details, see xref:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+Region awareness has the following known limitations:
+
+* *Kubernetes Operator:* xref:strict-region-aware.adoc[Strict Region-Aware Mode] is not available in the xref:kubernetes:k8s-operator/index.adoc[Kubernetes Operator].
+To use it, install TigerGraph on Linux.
+See xref:installation:bare-metal-install.adoc[].
++
+Region awareness itself is supported in the Kubernetes Operator 1.2.0 and later with TigerGraph 4.1.0 and later.
+See https://github.com/tigergraph/ecosys/blob/master/k8s/docs/03-deploy/region-awareness-with-pod-topology-spread-constraints.md[Enable Region Awareness with Pod Topology Spread Constraints].
+
+* *RESTPP instances after a cluster resize:* After a `gadmin cluster expand` or `gadmin cluster shrink` operation, including one that enables or disables region awareness, one or more RESTPP instances may be down even though the command reports success.
+Requests sent to an affected instance fail until it is restarted.
+After the operation, run `gadmin status restpp`.
+If any instance is not `Online`, run `gadmin start restpp`.
+For details, see xref:expand-a-cluster.adoc#_verify_success_and_delete_temporary_files[Expand a Cluster] and xref:shrink-a-cluster.adoc#_verify_success_and_delete_temporary_files[Shrink a Cluster].
+
+* *Upgrading a strict region-aware cluster to 4.3.0:* 4.3.0 does not support Strict Region-Aware Mode.
+If it is enabled, disable it with a cluster resize before upgrading to 4.3.0, including 4.3.0-rc2.
+If the number of hosts differs by more than 1 between regions, such as `4/4/2`, region awareness must also be disabled.
+For details, see xref:strict-region-aware.adoc#_disable_strict_mode[Disable strict mode before upgrading to 4.3.0].
