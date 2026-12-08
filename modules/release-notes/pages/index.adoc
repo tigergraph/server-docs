@@ -491,17 +491,30 @@ Third-party Vulnerability impacting TigerGraph: None
 4.3.0 doesn't support strict mode, so the upgrade moves the GPE and GSE Kafka topics back to the standard replica placement.
 If the upgrade completes, the cluster no longer uses strict replica placement.
 ¦4.2.7
-a¦Disable strict region-aware mode before you upgrade to 4.3.0:
+a¦Disable strict region-aware mode with a cluster resize before upgrading to 4.3.0.
+Setting `System.StrictMultiRegion.Enable` to `false` with `gadmin config set` alone does not disable strict mode.
+ 
+If the number of hosts in each region differs by no more than 1, such as `3/3/3`, run:
  
 [source,console]
 ----
-$ gadmin config set System.StrictMultiRegion.Enable false
-$ gadmin config apply -y
+$ gadmin cluster expand --strict-multi-region=false --engine-exclude-region-prefix=""
 ----
  
-On some layouts, such as `2/2/1`, disabling strict mode is refused. In that case, do not upgrade to 4.3.0, and contact TigerGraph Support.
+If the number of hosts differs by more than 1 between regions, such as `4/4/2`, disable region awareness as well:
+ 
+[source,console]
+----
+$ gadmin cluster expand --region-aware=false --strict-multi-region=false --engine-exclude-region-prefix=""
+----
  
 For details, see xref:cluster-and-ha-management:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+¦TBD
+ 
+¦xref:cluster-and-ha-management:strict-region-aware.adoc[Strict region-aware mode] is not available in the xref:kubernetes:k8s-operator/index.adoc[Kubernetes Operator].
+¦4.2.7
+a¦Install TigerGraph on Linux to use strict region-aware mode.
+See xref:installation:bare-metal-install.adoc[].
 ¦TBD
 
 ¦After a `gadmin cluster expand` or `gadmin cluster shrink` operation completes, one or more RESTPP instances may be down even though the command reports that all steps completed successfully. Requests sent to an affected RESTPP instance fail until it is restarted.
