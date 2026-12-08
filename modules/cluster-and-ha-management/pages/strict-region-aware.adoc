@@ -266,7 +266,14 @@ If you upgrade a cluster with strict mode enabled to 4.3.0, the GPE and GSE Kafk
 * On a cluster with a large amount of data, the upgrade fails at `gadmin init kafka -y` with exit code 88.
 * If the upgrade completes, the cluster no longer uses strict replica placement.
 
+[#_disable_strict_mode]
 === Disable strict mode before upgrading to 4.3.0
+
+Disabling strict mode requires a cluster resize, which changes the placement of services.
+Setting `System.StrictMultiRegion.Enable` to `false` with `gadmin config set` alone does not disable strict mode.
+
+4.3.0 supports region awareness only when the number of hosts in each region differs by no more than 1, as described in xref:region-aware.adoc#_system_requirements[Region Awareness system requirements].
+The command to run depends on whether the cluster layout meets this rule.
 
 . Check whether strict mode is enabled:
 +
@@ -278,28 +285,48 @@ $ gadmin config get System.StrictMultiRegion.Enable
 If the output is `false`, strict mode is not enabled, and you can upgrade the cluster.
 
 . Disable strict mode:
+** If the number of hosts in each region differs by no more than 1, such as `3/3/3`, disable strict mode and keep region awareness:
 +
 [source,console]
 ----
-$ gadmin config set System.StrictMultiRegion.Enable false
-$ gadmin config apply -y
+$ gadmin cluster expand --strict-multi-region=false --engine-exclude-region-prefix=""
+----
+** If the number of hosts differs by more than 1 between regions, such as `4/4/2`, disable both region awareness and strict mode:
++
+[source,console]
+----
+$ gadmin cluster expand --region-aware=false --strict-multi-region=false --engine-exclude-region-prefix=""
 ----
 +
-On some layouts, such as `2/2/1`, disabling strict mode is refused.
-If it is refused, do not upgrade to 4.3.0. Contact TigerGraph Support.
+After this command, the cluster is no longer region-aware.
 
-. Verify that strict mode is disabled:
+. Verify that strict mode is disabled and that no region is excluded from the graph engine:
 +
 [source,console]
 ----
 $ gadmin config get System.StrictMultiRegion.Enable
+$ gadmin config get System.StrictMultiRegion.EngineExcludeRegionPrefix
 ----
 +
-The output must be `false`.
+The first command must return `false`, and the second must return an empty value.
 
 . xref:installation:upgrade.adoc[Upgrade the cluster] to 4.3.0.
 
+If a region was excluded from the graph engine, disabling strict mode also removes the exclusion.
+GPE and GSE start in that region only if the replication factor (HA) is increased.
+Otherwise, GPE and GSE continue to run in the other two regions.
+
 If an upgrade to 4.3.0 has already failed, contact TigerGraph Support.
+
+== Limitations
+
+* Strict Region-Aware Mode is not available in the xref:kubernetes:k8s-operator/index.adoc[Kubernetes Operator].
+To use it, install TigerGraph on Linux.
+* 4.3.0 does not support Strict Region-Aware Mode.
+Before upgrading to 4.3.0, disable strict mode with a cluster resize.
+If the number of hosts differs by more than 1 between regions, such as `4/4/2`, region awareness must also be disabled.
+See <<_upgrade_a_strict_region_aware_cluster>>.
+* For other limitations that apply to all region-aware clusters, see xref:region-aware.adoc#_limitations[Region Awareness limitations].
 
 == Configuration parameters
 
@@ -310,6 +337,8 @@ If an upgrade to 4.3.0 has already failed, contact TigerGraph Support.
 | `System.StrictMultiRegion.Enable`
 | (Boolean) Enables or disables Strict Region-Aware Mode.
 Requires `System.RegionAware` to be `true`; otherwise, strict mode is not applied.
+Changing this value with `gadmin config set` alone does not change service placement.
+To disable strict mode on a running cluster, see <<_disable_strict_mode>>.
 
 | `System.StrictMultiRegion.&#8203;EngineExcludeRegionPrefix`
 | (String) Region to exclude from running GPE and GSE: `r1`, `r2`, or `r3`.
