@@ -187,9 +187,12 @@ The layout is valid.
 
 | 3/3/3 | – | 3 | 3 | Allowed
 | 2/1/1 | – | 4 | 1 | Allowed
+| 2/2/1 | – | 5 | 1 | Allowed
+| 2/2/1 | `r3` | 4 | 1 | Allowed. Each partition has two replicas in `r1` and two in `r2`.
 | 4/4/2 | – | 5 | 2 | Allowed
 | 2/2/2 | `r3` | 2 | 2 | Allowed. Each partition has one replica in `r1` and one in `r2`.
 | 4/3/2 | – | 3 | 3 | Rejected. The layout is not a supported shape (rule 1).
+| 2/2/1 | – | 4 | – | Rejected. E = 5 is not a multiple of 4 (rule 2). Exclude `r3` to use HA = 4.
 | 4/4/2 | – | 3 | – | Rejected. E = 10 is not a multiple of 3 (rule 2).
 | 4/4/2 | `r1` | 4 | – | Rejected. `r1` is not a smallest region (rule 3).
 | 6/6/3 | – | 3 | 5 | Rejected. `r3` has 3 hosts, fewer than P = 5 (rule 5).
@@ -260,6 +263,8 @@ The following example enables strict mode on a `2/2/2` layout with a replication
   }
 }
 ----
+
+Other settings are omitted from this example. For a complete file, see the xref:installation:bare-metal-install.adoc#_install_conf_example[installation configuration example].
 
 The default values are `"StrictMultiRegion": false` and `"EngineExcludeRegionPrefix": ""`.
 
