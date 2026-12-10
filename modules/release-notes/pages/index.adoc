@@ -172,6 +172,10 @@ By default, TigerGraph automatically selects the appropriate mode.
 * Fixed an issue where RESTPP handler retirement could take longer than necessary in certain cases (CORE-6239).
 * Fixed an issue where GPE could use a `SysMinFreePct` threshold one percent lower than the configured value, both in logs and when determining the Critical memory state (CORE-6277).
 
+==== Improvements
+
+* Added support for more librdkafka 2.8.0 producer properties in `System.CDC.ProducerConfig`. Properties that are not supported for CDC, such as the OIDC and transaction properties, are now rejected by gadmin config set (CORE-3377).
+
 === Fixed and Improved in 4.3.0-rc2
 
 ==== Functionality
