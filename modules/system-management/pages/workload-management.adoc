@@ -1,429 +1,393 @@
 = Workload Management
-:description: Overview of workload management in TigerGraph.
+:description: Control how many queries run at the same time, which users can use which resources, and which GPE runs each query.
 
-This page explains the different methods available to manage system workloads in TigerGraph.
+Workload management controls how TigerGraph handles queries when many of them arrive at the same time.
+It helps you prevent overload, reserve capacity for important work, and decide which GPE runs each query.
 
-In distributed or replicated clusters, users have multiple processing units at their disposal. Depending on their needs, they can configure xref:#_query_routing_schemes[query routing schemes] such as round-robin or CPU load-aware routing. For replicated clusters, queries can also be xref:#_specify_replica_to_run_query_on[directed to specific replicas].
+TigerGraph provides three tools:
 
+* <<_workload_queues,Workload queues>> limit how many queries run at the same time and how many can wait, for each group of users.
+* <<_query_routing_schemes,Query routing>> decides which GPE receives each query.
+* <<_specify_replica_to_run_query_on,Replica selection>> runs a query on a specific replica.
 
 [#_workload_queues]
-== Workload Queues
-Workload Queues help manage queries by routing them to predefined queues with specific configurations.
-Each queue can have properties like the maximum number of concurrent queries and delay queue size, preventing system overload.
-Queries can be assigned to queues based on user roles and permissions.
+== Workload queues
 
-In 3.10, *workload queues* were introduced. Multiple independent queues can be configured, allowing application designers to decide how specific operations are handled.
+A workload queue is a named set of limits that queries run under.
+You create queues for different kinds of work, for example one for interactive OLTP queries and one for scheduled batch jobs, and grant each queue to the users, groups, or roles that need it.
 
-Workload queues manage the following types of operations:
+Workload queues apply to the following operations:
 
-* Running an installed query.
-* Interpreting ad-hoc queries.
-* Executing heavy built-in queries, commonly used for "Explore Graph" in GraphStudio.
+* Running an installed query
+* Running an ad hoc (interpreted) query
+* Running heavy built-in queries, such as those used by *Explore Graph* in GraphStudio
 
-=== Configure Workload Queues
-Workload queues help control how queries are executed within the system by defining limits such as the maximum number of concurrent queries and the maximum size of the delay queue.
-Administrators can configure workload queues by creating, modifying, or deleting them as needed.
+[#_how_workload_queues_work]
+=== How workload queues work
 
-Each queue has the following properties:
-[cols="20h,~,~"]
-|===
-|Field|Description|Data type
-|`description`|The description of the queue.|`STRING` (< 256 characters)
-|`isDefault` (optional)|The flag to indicate if the queue is the default queue. Must be set to `true` for exactly one queue.|`BOOL`
-|`maxConcurrentQueries`|The maximum number of concurrent queries allowed in the queue.|`UINT` in the range of `(0, 131072)`
-|`maxDelayQueueSize`|The maximum number of queries that can be queued in the delay queue.|`UINT` in the range of `[0, 131072)`
-|===
-==== maxConcurrentQueries and maxDelayQueueSize
-`maxConcurrentQueries` and `maxDelayQueueSize` are enforced on per machine level. More specifically, it puts a limit on how many requests ONE `GPE` process can handle.
-For example, in a TigerGraph cluster with `4` nodes (there will be `4` `GPE` processes), the total number of qureies allowed for a `WorkloadQueue` is `4*maxConcurrentQueries`.
-Similarly, the total number of queries can be put into the corresponding delay queue is `4*maxDelayQueueSize`.
-TigerGraph internally would try to evenly distribute queries evenly among the nodes, hence, the `WorkloadQueue` from each `GPE` would be filled at a similar pace.
+==== Key terms
 
+Workload queue:: A named set of limits.
+Every query runs in exactly one queue.
 
-Before making changes, it’s a good practice to retrieve the current configuration using the *GET Workload Queue* command. After reviewing, you can update or apply new configurations using the *PUT Workload Queue* command.
-These commands are available both as GSQL commands and as REST endpoints.
+Default queue:: The queue a query uses when the request does not name a queue.
+Exactly one queue must be the default.
 
-[NOTE]
+Running limit (`maxConcurrentQueries`):: The maximum number of queries from the queue that can run at the same time on one GPE.
+
+Delay queue (`maxDelayQueueSize`):: A waiting line for each queue.
+When the running limit is reached, new queries wait in the delay queue instead of running.
+A waiting query starts when a running query in the same queue finishes.
+`maxDelayQueueSize` is the maximum number of queries that can wait on one GPE.
+If it is `0`, queries are rejected as soon as the running limit is reached.
+
+[CAUTION]
+.PENDING ENGINEERING INPUT (DOC-3396, question 6). Remove this block before merge.
 ====
-Use a JWT token with `-H "Authorization: Bearer <JWT-token>"` for RESTPP APIs in workload management to ensure secure authentication. `username:password` is supported only for GSQL APIs, not RESTPP.
+*Question:* Do waiting queries start in the order they arrived (first in, first out)?
+Does the time a query spends in the delay queue count toward its query timeout?
+
+*Planned content:* One sentence on the order, and one on timeouts.
 ====
 
-*GSQL Commands*
+==== What happens when a query arrives
 
-* *Retrieve Current Configuration:*
-[source.wrap,gsql]
+. The client sends the query and, optionally, names a workload queue.
+If no queue is named, the query uses the default queue.
+. If the queue is not granted to the user, the query is rejected with error code `REST-14000` and HTTP status `422 Unprocessable Entity`.
+. RESTPP sends the query to a GPE, based on the <<_query_routing_schemes,query routing scheme>>.
+. On that GPE, TigerGraph checks the queue's limits:
+** If fewer than `maxConcurrentQueries` queries from this queue are running, the query runs.
+** Otherwise, if the delay queue has space, the query waits in the delay queue.
+** Otherwise, the query is rejected.
+
+[CAUTION]
+.PENDING ENGINEERING INPUT (DOC-3396, question 5). Remove this block before merge.
+====
+*Question:* What error code and message does a user receive when a query is rejected because both the running limit and the delay queue are full?
+
+*Planned content:* The error code and a sample message in step 4.
+====
+
+==== Limits apply to each GPE
+
+`maxConcurrentQueries` and `maxDelayQueueSize` apply to each GPE process, not to the whole cluster.
+TigerGraph distributes queries evenly across GPEs, so the queues on each GPE fill at a similar rate.
+
+For example, a cluster with 4 GPEs and a queue with `maxConcurrentQueries` set to `100` and `maxDelayQueueSize` set to `200` can run up to 400 queries from that queue at the same time, and hold up to 800 more in its delay queues.
+
+TIP: Setting the limits too high can reduce performance.
+Keep `maxConcurrentQueries` below three times the number of physical CPU cores on a machine.
+
+==== Example
+
+The following three queues serve different kinds of work in a 4-GPE cluster:
+
+[cols="1,1,1,1,3",options="header"]
+|===
+| Queue | Default | `maxConcurrentQueries` | `maxDelayQueueSize` | Behavior across 4 GPEs
+
+| `OLTP`
+| Yes
+| 100
+| 100
+| Up to 400 running and 400 waiting. Queries that do not name a queue run here.
+
+| `scheduled_jobs`
+| No
+| 5
+| 0
+| Up to 20 running. Queries never wait: when 5 are running on a GPE, new ones on that GPE are rejected.
+
+| `AdHoc`
+| No
+| 10
+| 10
+| Up to 40 running and 40 waiting. Limits exploratory queries so they cannot crowd out OLTP traffic.
+|===
+
+[CAUTION]
+.PENDING ENGINEERING INPUT (DOC-3396, question 4). Remove this block before merge.
+====
+*Question:* Can every user run queries in the default queue, or must the default queue also be granted?
+What happens if a user is not granted any queue and does not name one?
+
+*Planned content:* One sentence on default-queue access.
+====
+
+[#_workload_queue_privileges]
+=== Required privileges
+
+[cols="1,3",options="header"]
+|===
+| Privilege | Allows
+
+| `READ_DATA`
+| Listing the queues you can use (`LIST WORKLOAD QUEUE`).
+
+| `READ_WORKLOAD_QUEUE`
+| Viewing queue configurations and permissions (`GET WORKLOAD QUEUE`, `SHOW WORKLOAD QUEUE`).
+
+| `WRITE_WORKLOAD_QUEUE`
+| Changing queue configurations and granting or revoking queue access.
+|===
+
+`READ_WORKLOAD_QUEUE` and `WRITE_WORKLOAD_QUEUE` are global privileges.
+
+NOTE: RESTPP endpoints on this page require a JWT token (`-H "Authorization: Bearer <token>"`).
+Username and password authentication works only for GSQL endpoints.
+
+[#_configure_workload_queues]
+=== Configure workload queues
+
+All queues are defined in one JSON configuration:
+
+[source,json]
+----
+{
+  "isEnabled": true,
+  "queues": {
+    "OLTP": {
+      "description": "OLTP queries",
+      "isDefault": true,
+      "maxConcurrentQueries": 100,
+      "maxDelayQueueSize": 100
+    },
+    "AdHoc": {
+      "description": "Ad hoc queries",
+      "isDefault": false,
+      "maxConcurrentQueries": 10,
+      "maxDelayQueueSize": 10
+    }
+  }
+}
+----
+
+Each key under `queues` is a queue ID.
+Each queue has the following fields:
+
+[cols="1,3,2",options="header"]
+|===
+| Field | Description | Type
+
+| `description`
+| A description of the queue.
+| `STRING`, fewer than 256 characters
+
+| `isDefault` (optional)
+| Whether this is the default queue.
+Exactly one queue must be `true`.
+| `BOOL`
+
+| `maxConcurrentQueries`
+| The running limit for each GPE.
+| `UINT`, greater than 0 and less than 131072
+
+| `maxDelayQueueSize`
+| The delay queue size for each GPE.
+| `UINT`, 0 or greater and less than 131072
+|===
+
+[CAUTION]
+.PENDING ENGINEERING INPUT (DOC-3396, question 1). Remove this block before merge.
+====
+*Question:* What does `isEnabled` do, and what is its default?
+When it is `false`, do the deprecated `RESTPP.WorkLoadManager.*` settings apply instead?
+
+*Planned content:* A row for `isEnabled` in the table above, and how to turn workload queues on and off.
+====
+
+To change the configuration:
+
+. Get the current configuration and save it to a file.
++
+[source,gsql]
 ----
 GET WORKLOAD QUEUE
 ----
++
+Or use the REST endpoint:
++
+[source,console]
+----
+$ curl -X GET -H "Authorization: Bearer <token>" \
+  <hostname>:<nginx-port>/gsql/v1/workload-manager/configs
+----
 
-* *Update Configuration:*
-[source.wrap,gsql]
+. Edit the file to add, change, or remove queues.
+
+. Apply the new configuration.
++
+[source,gsql]
 ----
 PUT WORKLOAD QUEUE FROM "/path/to/queue.json"
 ----
-
-*REST Endpoints*
-
-* *Retrieve Current Configuration:*
-[source.wrap]
++
+Or use the REST endpoint:
++
+[source,console]
 ----
-GET /gsql/v1/workload-manager/configs
-----
-
-* *Configure Workload Queues*
-[source.wrap]
-----
-POST /gsql/v1/workload-manager/configs
+$ curl -X POST -H "Authorization: Bearer <token>" \
+  <hostname>:<nginx-port>/gsql/v1/workload-manager/configs \
+  -d @/path/to/queue.json
 ----
 
-*Examples*
+. Restart GPE for the changes to take effect.
 
-1.  *Retrieve Current Configuration:*
-[source.warp, bash]
-----
-curl -X GET -H "Authorization: Bearer <token>" \
-  <hostname>:<nginx-port>/gsqlserver/gsql/workload-manager/configs
-----
-
-2. *Modify Workload Queue Configuration:*
-[source.warp, bash]
-----
-curl -X POST -H "Authorization: Bearer <token>" \
-<hostname>:<nginx-port>/gsqlserver/gsql/workload-manager/configs \
--d '{"isEnabled":true,"queues":{"OLTP":{"description":"OLTP queries","isDefault":false,"maxConcurrentQueries":100,"maxDelayQueueSize":200}}}'
-----
-
-*Response Status Codes*
-
-*For GET Workload Queue*
-[cols="20h,~"]
-|===
-|Status Code|Description
-|200|The queue configurations were successfully retrieved.
-|403|The user does not have the `READ_WORKLOAD_QUEUE` privilege.
-|500|Server error occurred while processing the request.
-|===
-
-*For PUT Workload Queue*
-[cols="20h,~"]
-|===
-|Status Code|Description
-|200|The queue configurations were successfully uploaded.
-|400|The payload is ill-formed.
-|403|The user does not have the `WRITE_WORKLOAD_QUEUE` privilege.
-|409|Conflict in the configuration, such as multiple queues set as default.
-|500|Server error occurred while processing the request.
-|===
-
-*maxConcurrentQueries and maxDelayQueueSize*
-Each workload queue has two critical properties to manage system resources:
-
-1. *maxConcurrentQueries:* Defines the maximum number of queries that can run simultaneously in a queue. This helps prevent resource contention and ensures that the system does not become overloaded.
-
-2. *maxDelayQueueSize:* Specifies the maximum number of queries that can wait in a queue when the current workload exceeds the concurrent query limit. If this limit is reached, new queries are rejected until the queue has capacity.
-
-[NOTE]
+[CAUTION]
+.PENDING ENGINEERING INPUT (DOC-3396, questions 2 and 3). Remove this block before merge.
 ====
-Both properties are enforced at the per-machine level in a cluster.
-Setting the values too high may degrade performance. It’s recommended to keep `maxConcurrentQueries` below three times the number of physical CPU cores in a machine.
+*Question 2:* The previous version of this page used two REST paths: `/gsql/v1/workload-manager/...` in the endpoint list and `/gsqlserver/gsql/workload-manager/...` in the curl examples.
+Which path is correct in 4.3?
 
-Any configuration changes require a GPE restart to take effect.
+*Question 3:* Does applying a configuration replace all queues, so that queues missing from the file are deleted?
+Is a GPE restart required after every change, and which command should users run (for example, `gadmin restart gpe -y`)?
+
+*Planned content:* The correct path in all examples, the restart command in step 4, and a warning if queues missing from the file are deleted.
 ====
 
-=== List Workload Queues
-Displays a list of all workload queues available to the current user, including their configurations and permissions.
+[#_grant_workload_queue_access]
+=== Grant or revoke queue access
 
-*GSQL Command*
-[source.wrap,gsql]
-----
-LIST WORKLOAD QUEUE
-----
+Grant a queue to users, groups, or roles so that they can run queries in it.
 
-*REST Endpoints*
-[source.wrap]
-----
-GET /restpp/workload-manager/queue
-----
+*GSQL*
 
-*Example Request*
-[source.warp, bash]
+[source,gsql]
 ----
-curl -X GET -H "Authorization: Bearer <token>" \
-  <hostname>:<nginx-port>/restpp/workload-manager/queue
-----
-
-*Example Response*
-The response will include the information available to the general users.
-[source, json]
-----
-[
-  {
-    "id": "AdHoc",
-    "description": "Ad-hoc queries",
-    "isDefault": true
-  },
-  {
-    "id": "OLTP",
-    "description": "OLTP queries"
-  }
-]
-----
-
-*Response Status Codes*
-[cols="20h,~"]
-|===
-|Status Code|Description
-
-|200|The queue info has been retrieved successfully.
-|403|The user doesn't have the privilege `READ_DATA`.
-|===
-
-=== Grant/Revoke Workload Queue Access
-You can grant or revoke workload queues to a user based on its user name, groups, and/or roles.
-
-*GSQL Command*
-[source.wrap,gsql]
-----
-# GRANT
 GRANT WORKLOAD QUEUE <queue_name> TO USER <user1>, <user2>
-
-# REVOKE
 REVOKE WORKLOAD QUEUE <queue_name> FROM USER <user1>, <user2>
 ----
 
-*REST Endpoint*
-[source.wrap]
+Each GSQL command applies to one entity type.
+
+[CAUTION]
+.PENDING ENGINEERING INPUT (DOC-3396, question 7). Remove this block before merge.
+====
+*Question:* What is the GSQL syntax for granting a queue to a group or a role?
+For example, `GRANT WORKLOAD QUEUE OLTP TO GROUP g1` and `GRANT WORKLOAD QUEUE OLTP TO ROLE r1`?
+
+*Planned content:* GSQL examples for groups and roles.
+====
+
+*REST*
+
+[source,console]
 ----
 POST /gsql/v1/workload-manager/permission
 ----
 
-*Request Body*
-The request body expects a JSON object with the following schema:
-[source, json]
-----
-{
-  "OLTP": {
-    "granted": {
-      "USER": []
-      "GROUP": ["*"]
-      "ROLE": ["r1", "r2"]
-    }
-  }
-}
-----
-The request body must have the following fields at the top level:
-[cols="20h,~,20h"]
+The request body has the following fields:
+
+[cols="1,3,2",options="header"]
 |===
-|Field|Description|Data type
-|`action`|`GRANT` or `REVOKE` (case insensitive)|`STRING`
-|`queue`|The ID of the queue to be granted or revoked.|`STRING`
-|`user` (optional)|The list of the user names to be granted/revoked.|`STRING` or `STRING[]`
-|`group` (optional)|The list of the group names to be granted/revoked.|`STRING` or `STRING[]`
-|`role` (optional)|The list of the role names to be granted/revoked.|`STRING` or `STRING[]`
+| Field | Description | Type
+
+| `action`
+| `GRANT` or `REVOKE` (not case-sensitive)
+| `STRING`
+
+| `queue`
+| The ID of the queue.
+| `STRING`
+
+| `user` (optional)
+| The user names to grant or revoke.
+| `STRING` or `STRING[]`
+
+| `group` (optional)
+| The group names to grant or revoke.
+| `STRING` or `STRING[]`
+
+| `role` (optional)
+| The role names to grant or revoke.
+| `STRING` or `STRING[]`
 |===
 
-[TIP]
-====
-* You can use the wildcard " * " to grant/revoke the queue to all users, groups, or roles.
-* Note that " * " must be the only entry in the list when available.
-====
+Use `"*"` to grant or revoke a queue for all users, groups, or roles.
+When you use `"*"`, it must be the only entry in the list.
 
-*Example Request*
+Grant the queue `OLTP` to users `u1` and `u2`:
 
-Grant the queue `OLTP` to the user `u1` and `u2`:
-[source.warp, bash]
+[source,console]
 ----
-curl -X POST -H "Authorization: Bearer <JWT-token>" \
-  <hostname>:<nginx-port>/gsqlserver/gsql/workload-manager/permission \
+$ curl -X POST -H "Authorization: Bearer <token>" \
+  <hostname>:<nginx-port>/gsql/v1/workload-manager/permission \
   -d '{"action": "grant", "queue": "OLTP", "user": ["u1", "u2"]}'
 ----
 
-Revoke the queue `scheduled_jobs` from all users and the role `r1`:
-[source.warp, bash]
+Revoke the queue `scheduled_jobs` from all users and from the role `r1`:
+
+[source,console]
 ----
-curl -X POST -H "Authorization: Bearer <JWT-token>" \
-  <hostname>:<nginx-port>/gsqlserver/gsql/workload-manager/permission \
+$ curl -X POST -H "Authorization: Bearer <token>" \
+  <hostname>:<nginx-port>/gsql/v1/workload-manager/permission \
   -d '{"action": "revoke", "queue": "scheduled_jobs", "user": "*", "role": ["r1"]}'
 ----
 
-*Response Status Codes*
-[cols="20h,~"]
+Unlike the GSQL commands, one REST request can include users, groups, and roles.
+
+[#_run_a_query_in_a_workload_queue]
+=== Run a query in a specific queue
+
+If you do not name a queue, the query runs in the default queue.
+
+*Installed query, GSQL shell:* use the `-queue` option.
+
+[source,gsql]
+----
+RUN QUERY -queue AdHoc q1()
+----
+
+*Installed query, REST:* use the `Workload-Queue` header.
+
+[source,console]
+----
+$ curl -X POST -H "Authorization: Bearer <token>" \
+  -H "Workload-Queue: AdHoc" \
+  <hostname>:<nginx-port>/restpp/query/ldbc_snb/q1
+----
+
+*Interpreted query:* use the `Workload-Queue` header or the `-QUEUE` option of `INTERPRET QUERY`.
+See xref:API:gsql-endpoints.adoc[GSQL endpoints].
+
+[#_view_workload_queues]
+=== View queues and permissions
+
+Three commands show queue information.
+Use the one that matches what you need:
+
+[cols="2,3,2,2",options="header"]
 |===
-|Status Code|Description
-|200|The queue has been granted/revoked successfully.
-|400|The payload is ill-formed so none of the given entities could be granted/revoked.
-|403|The user doesn't have the privilege `WRITE_WORKLOAD_QUEUE`
-|===
+| Command | Shows | REST endpoint | Privilege
 
-[NOTE]
-====
-Unlike REST API, the GSQL commands don't allow you to specify USER, GROUP, and ROLE in a command.
-You must use separate commands for each entity type.
-====
+| `LIST WORKLOAD QUEUE`
+| The queues you can use, with their IDs and descriptions.
+| `GET /restpp/workload-manager/queue`
+| `READ_DATA`
 
-=== Show Workload Queue Permissions
+| `SHOW WORKLOAD QUEUE [<queue_name>]`
+| Each queue's limits and who it is granted to.
+| `GET /gsql/v1/workload-manager/permission?id=<queue_name>`
+| `READ_WORKLOAD_QUEUE`
 
-The `SHOW WORKLOAD QUEUE` command lists detailed information about workload queues, including their permissions, descriptions, and limits. It is primarily used to inspect queue settings and permissions.
-
-*GSQL Command*
-To show the permission info of all queues:
-[source.wrap,gsql]
-----
-SHOW WORKLOAD QUEUE
-----
-
-To show the permission info of a specific queue, for example `OLTP`:
-[source.wrap,gsql]
-----
-SHOW WORKLOAD QUEUE OLTP
-----
-
-*REST Endpoint*
-[source.wrap]
-----
-GET /gsql/v1/workload-manager/permission
-----
-
-*Example Request*
-To retrieve the permission info of the queue `OLTP`:
-[source.warp, bash]
-----
-curl -X GET -H "Authorization: Bearer <JWT-token>" \
-  localhost:14240/gsql/v1/workload-manager/permission?id=OLTP
-----
-
-*Example Response*
-
-The response will be the combination of configs and permission, e.g.
-[source, json]
-----
-{
-  "OLTP": {
-    "description": "OLTP queries",
-    "isDefault": false,
-    "maxConcurrentQueries": 100,
-    "maxDelayQueueSize": 200,
-    "granted": {
-      "USER": [],
-      "GROUP": ["*"],
-      "ROLE": ["r1", "r2"]
-    }
-  }
-}
-----
-
-*Response Status Codes*
-[cols="20h,~"]
-|===
-|Status Code|Description
-
-|200|The queue info has been retrieved successfully.
-|403|The user doesn't have the privilege `READ_WORKLOAD_QUEUE`.
+| `GET WORKLOAD QUEUE`
+| The full configuration as JSON, to edit and apply with `PUT WORKLOAD QUEUE`.
+| `GET /gsql/v1/workload-manager/configs`
+| `READ_WORKLOAD_QUEUE`
 |===
 
-[NOTE]
-====
-* Use `SHOW WORKLOAD QUEUE` to inspect queue configurations and access permissions.
-* This command focuses on *visibility of queue settings*, unlike `GET WORKLOAD QUEUE`, which exports configurations.
-====
-
-=== Check Queue Status
-You can use the following API to check the status of the workload queues for monitoring purposes.
-
-[source.wrap]
+.Example: `LIST WORKLOAD QUEUE` response
+[source,json]
 ----
-POST /restpp/workload-manager/queuestatus
-----
-Return the status of the given workload queue on each GPE instance.
-
-*Request Body*
-[cols="20h,~,20h"]
-|===
-|Field|Description|Data type
-|queuelist (optional)|The list of the ID of the WorkloadQueue. If not specified, all queues will be shown.|`STRING[]`
-|mode (optional)|`stats` or `verbose` (case-sensitive). If not specified, `stats` will be used.|`STRING`
-|===
-
-For `mode` field, if `stats` is specified, response only gives the numbers of queries waiting and running. If `verbose` is specified, the response will include the the request Ids of the queries that are waiting and running.
-
-If Request Body is not provided, response is generated as if both fields are using the default values.
-
-*Example Request*
-[source.warp, bash]
-----
-curl -X POST -H "Authorization: Bearer <JWT-token>" \
-  <hostname>:<nginx-port>/restpp/workload-manager/queuestatus \
-  -d '{"queuelist": ["AdHoc"], "mode": "verbose"}'
+[
+  {"id": "OLTP", "description": "OLTP queries", "isDefault": true},
+  {"id": "AdHoc", "description": "Ad hoc queries"}
+]
 ----
 
-*Example Response*
-[source, json]
-----
-{
-  "version": {
-    "edition": "enterprise",
-    "api": "v2",
-    "schema": 0
-  },
-  "error": false,
-  "message": "Completes",
-  "WorkloadQueueStatusByInstances": [
-    {
-      "version": {
-        "edition": "enterprise",
-        "api": "v2",
-        "schema": 0
-      },
-      "error": false,
-      "message": "",
-      "results": {
-        "GPE_2_1": [
-          {
-            "WorkloadQueueName": "AdHoc",
-            "maxConcurrentQueries": 1,
-            "maxDelayQueueSize": 2,
-            "runningQueries": [
-              "196702.RESTPP_1_1.1707799387957.N"
-            ],
-            "delayQueries": [
-              "65630.RESTPP_1_1.1707799387958.N"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "version": {
-        "edition": "enterprise",
-        "api": "v2",
-        "schema": 0
-      },
-      "error": false,
-      "message": "",
-      "results": {
-        "GPE_1_1": [
-          {
-            "WorkloadQueueName": "AdHoc",
-            "maxConcurrentQueries": 1,
-            "maxDelayQueueSize": 2,
-            "runningQueries": [
-              "94.RESTPP_1_1.1707799387957.N"
-            ],
-            "delayQueries": [
-              "131167.RESTPP_1_1.1707799387959.N"
-            ]
-          }
-        ]
-      }
-    }
-  ],
-  "code": "REST-0000"
-}
-----
-
-=== Use Cases
-Suppose we have configured the following workload queues that are the output of the `SHOW WORKLOAD QUEUE` command:
-[source, json]
+.Example: `SHOW WORKLOAD QUEUE OLTP` response
+[source,json]
 ----
 {
   "OLTP": {
@@ -436,170 +400,239 @@ Suppose we have configured the following workload queues that are the output of 
       "GROUP": ["g1", "g2"],
       "ROLE": []
     }
-  },
-  "scheduled_jobs": {
-    "description": "Scheduled jobs",
-    "maxConcurrentQueries": 5,
-    "maxDelayQueueSize": 0,
-    "granted": {
-      "USER": ["u1"],
-      "GROUP": [],
-      "ROLE": ["r1"]
-    }
-  },
-  "AdHoc": {
-    "description": "Ad-hoc queries",
-    "isDefault": false,
-    "maxConcurrentQueries": 10,
-    "maxDelayQueueSize": 10,
-    "granted": {
-      "USER": [],
-      "GROUP": ["g3"],
-      "ROLE": ["r2"]
-    }
   }
 }
 ----
 
-*Running a Query*
+[#_check_queue_status]
+=== Monitor queue status
 
-When running a query, you can specify the workload queue to run the query on.
-If the queue is not specified, the query will be routed to the default queue.
-To specify the queue in the GSQL shell, you can use the `-queue` option, e.g.
-----
-RUN QUERY -queue AdHoc q1()
-----
+To see how many queries are running and waiting in each queue on each GPE, use:
 
-or you can use the HTTP header `Workload-Queue`:
-[source.warp, bash]
+[source,console]
 ----
-curl -X POST -H "Authorization: Bearer <JWT-token>" \
-  -H "Workload-Queue: AdHoc" \
-  <hostname>:14240/restpp/query/ldbc_snb/q1"
+POST /restpp/workload-manager/queuestatus
 ----
 
-If the given queue is not granted to the current user, the query will be rejected with the error code `REST-14000` and return `HTTP 422 Unprocessable Entity`.
+The request body is optional:
 
-For example, if the user `tigergraph` who does not belong to the group `g3` or holds the role `r2` tries to run a query on the queue `AdHoc`, the query will be rejected.
+[cols="1,3,2",options="header"]
+|===
+| Field | Description | Type
 
-[NOTE]
-====
-If the queue is full of capacity, the query will be rejected.
-====
+| `queuelist` (optional)
+| The queue IDs to show.
+If omitted, all queues are shown.
+| `STRING[]`
 
-== Other Query Workload Management Methods
+| `mode` (optional)
+| `stats` returns the number of running and waiting queries.
+`verbose` also returns their request IDs.
+Case-sensitive.
+Default: `stats`.
+| `STRING`
+|===
 
-=== Limit number of concurrent heavy queries
-
-WARNING: This configuration is deprecated as of TG 3.10.0 and will be removed in a future release.
-This is ignored once the xref:#_workload_queue[workload queue] feature is enabled.
-
-TigerGraph has a few built-in queries that are memory-intensive, here referred to as "heavy".
-These queries tend to be invoked by applications such as GraphStudio.
-You can set a limit of how many of these heavy queries are allowed to run concurrently by configuring the parameter `RESTPP.WorkLoadManager.MaxHeavyBuiltinQueries` with the xref:management-commands.adoc#_gadmin_config[`gadmin config` command].
-
-For example, to set the maximum number of heavy built-in queries to 10, run the following command:
-
-[source.wrap,console]
+.Example request
+[source,console]
 ----
-$ gadmin config set RESTPP.WorkLoadManager.MaxHeavyBuiltinQueries 10
-----
-
-You must xref:manage-services.adoc#_start_stop_or_restart_a_service[restart the RESTPP service] for the change to take effect.
-
-=== Limit number of concurrent queries
-
-WARNING: This configuration is deprecated as of TG 3.10.0 and will be removed in a future release.
-This is ignored once the xref:#_workload_queue[workload queue] feature is enabled.
-
-You can use the `RESTPP.WorkLoadManager.MaxConcurrentQueries` parameter to set a limit of how many queries are allowed to be running concurrently.
-The count of these queries *does not include* the built-in heavy queries.
-
-For example, to specify that there can only be 50 concurrent queries at a time, excluding the heavy built-in queries, change the value of the configuration parameter to 50 with the xref:management-commands.adoc#_gadmin_config[`gadmin config` command]:
-
-[source.wrap,console]
-----
-$ gadmin config set RESTPP.WorkLoadManager.MaxConcurrentQueries 50
+$ curl -X POST -H "Authorization: Bearer <token>" \
+  <hostname>:<nginx-port>/restpp/workload-manager/queuestatus \
+  -d '{"queuelist": ["AdHoc"], "mode": "verbose"}'
 ----
 
-If the maximum number of concurrent queries is reached, newly submitted queries are placed in a delay queue, and begin to run as the currently running queries finish.
-If the queue is at capacity, newly submitted queries are rejected. and you need wait until there is capacity to run the query again.
-You can adjust the size of the queue with the configuration parameter `RESTPP.WorkLoadManager.MaxDelayQueueSize`.
+The response has one entry for each GPE, such as `GPE_1_1` and `GPE_2_1`.
+In each entry, `runningQueries` lists the queries that are running, and `delayQueries` lists the queries waiting in the delay queue.
 
-For example, to specify that a maximum 20 queries may remain in the queue, run the following command:
-
-[.wrap,console]
+.Example response
+[source,json]
 ----
-$ gadmin config set RESTPP.WorkLoadManager.MaxDelayQueueSize 20
+{
+  "version": {"edition": "enterprise", "api": "v2", "schema": 0},
+  "error": false,
+  "message": "Completes",
+  "WorkloadQueueStatusByInstances": [
+    {
+      "error": false,
+      "message": "",
+      "results": {
+        "GPE_1_1": [
+          {
+            "WorkloadQueueName": "AdHoc",
+            "maxConcurrentQueries": 1,
+            "maxDelayQueueSize": 2,
+            "runningQueries": ["94.RESTPP_1_1.1707799387957.N"],
+            "delayQueries": ["131167.RESTPP_1_1.1707799387959.N"]
+          }
+        ]
+      }
+    },
+    {
+      "error": false,
+      "message": "",
+      "results": {
+        "GPE_2_1": [
+          {
+            "WorkloadQueueName": "AdHoc",
+            "maxConcurrentQueries": 1,
+            "maxDelayQueueSize": 2,
+            "runningQueries": ["196702.RESTPP_1_1.1707799387957.N"],
+            "delayQueries": ["65630.RESTPP_1_1.1707799387958.N"]
+          }
+        ]
+      }
+    }
+  ],
+  "code": "REST-0000"
+}
 ----
 
-You must xref:manage-services.adoc#_start_stop_or_restart_a_service[restart the RESTPP service] for the change to take effect.
+In this example, `AdHoc` allows one running query and two waiting queries on each GPE.
+Each GPE has one query running and one waiting.
 
-=== Specify replica to run query on
+[#_workload_queue_response_codes]
+=== Response codes
 
-On a distributed cluster, you can specify on which replica you want a query to be run through the xref:API:built-in-endpoints.adoc#_run_an_installed_query_post[Run Query REST endpoint].
+[cols="2,1,3",options="header"]
+|===
+| Operation | Code | Meaning
 
-For example, to run the query on the primary cluster, use the `GSQL-REPLICA` header when running a query and set its value to 1:
+.5+| Get or apply the configuration
+| 200 | Success.
+| 400 | The payload is malformed.
+| 403 | Missing `READ_WORKLOAD_QUEUE` (get) or `WRITE_WORKLOAD_QUEUE` (apply).
+| 409 | The configuration conflicts, for example more than one default queue.
+| 500 | Server error.
 
-.Specify that the query run on the primary cluster
-[source.wrap,bash]
+.2+| List queues
+| 200 | Success.
+| 403 | Missing `READ_DATA`.
+
+.3+| Grant or revoke access
+| 200 | Success.
+| 400 | The payload is malformed. Nothing was granted or revoked.
+| 403 | Missing `WRITE_WORKLOAD_QUEUE`.
+
+.2+| Show permissions
+| 200 | Success.
+| 403 | Missing `READ_WORKLOAD_QUEUE`.
+
+| Run a query in a queue
+| 422 (`REST-14000`) | The queue is not granted to the user.
+|===
+
+[#_query_routing_schemes]
+== Query routing schemes
+
+In a distributed or replicated cluster, RESTPP sends each query to one of the GPEs.
+The routing scheme decides which one.
+Set it with `RESTPP.QueryRouting.Mode`:
+
+[cols="1,2,3",options="header"]
+|===
+| Mode | Scheme | Behavior
+
+| `0` (default)
+| <<_round_robin_routing,Round robin>>
+| Sends queries to the GPEs in turn.
+
+| `1`
+| <<_cpu_load_aware_query_routing,CPU load-aware>>
+| Sends queries to a GPE with low CPU usage.
+
+| `2`
+| <<_local_gpe_routing,Local GPE>>
+| Sends queries to the GPE on the same node as the RESTPP instance that received them.
+|===
+
+NOTE: If a query uses the <<_specify_replica_to_run_query_on,`GSQL-REPLICA` header>>, the header overrides the routing scheme for that query.
+
+[#_round_robin_routing]
+=== Round-robin routing
+
+Round robin is the default.
+The first query goes to GPE 0, the next to GPE 1, and so on.
+After the last GPE, it starts again at GPE 0.
+
+[#_cpu_load_aware_query_routing]
+=== CPU load-aware routing
+
+RESTPP regularly checks the CPU usage of each GPE and sends each query to a GPE whose CPU usage is below `RESTPP.QueryRouting.TargetSelectionCPUThreshold` (default `50`, in percent).
+If no GPE is below the threshold, RESTPP uses round robin.
+
+To set the threshold to 40% and enable CPU load-aware routing, run:
+
+[source,console]
 ----
-curl -X POST -H "GSQL-REPLICA: 1" -d '{"p":{"id":"Tom","type":"person"}}'
-"http://localhost:14240/restpp/query/social/hello"
+$ gadmin config set RESTPP.QueryRouting.TargetSelectionCPUThreshold 40
+$ gadmin config set RESTPP.QueryRouting.Mode 1
+$ gadmin config apply -y
+$ gadmin restart restpp -y
 ----
 
-== Query Routing Schemes
+[#_local_gpe_routing]
+=== Local GPE routing
 
-In a distributed or replicated cluster, REST++ automatically routes queries to different GPEs, in order to spread the workload.
+Each RESTPP instance sends queries to the GPE on its own node.
+This removes the network hop between RESTPP and a remote GPE and reduces latency for high-QPS workloads.
+It is most useful in multi-node or HA clusters.
 
-NOTE: If xref:_specify_replica_to_run_query_on[GSQL-REPLICA] header is used when invoking a query, this header overrides the routing scheme for that query.
+To send a query to a specific GPE, send it to the RESTPP instance on that GPE's node.
 
-RESTPP supports three query routing modes:
+To enable local GPE routing, run:
 
-* *Round Robin* (Mode 0): Routes queries across GPEs in round-robin order.
-* *CPU Load Aware* (Mode 1): Routes queries to the least-loaded GPE based on CPU usage.
-* *Local GPE* (Mode 2): Routes every query to the GPE running on the same node as the receiving RESTPP instance.
-
-=== Round Robin routing
-
-The default query routing scheme is round-robin.
-The first query is managed by GPE 0, the next query by GPE 1, and so on.
-After the last GPE, the cycle returns to GPE 0.
-
-Version 3.9.3 adds a system configuration parameter `RESTPP.CPULoadAware.Mode` to enable system administrators to select other query routing schemes:
-
-* Mode = 0 (default): Round-Robin
-* Mode = 1: CPU Load Aware
-
-=== CPU Load Aware Query Routing
-
-When this query routing mode is selected, REST++ tries to direct incoming queries to the GPEs that are currently less busy.
-
-Specifically, the system periodically polls CPU usage data to find a GPE whose CPU usage percentage is below
-`RESTPP.QueryRouting.TargetSelectionCPUThreshold` (default 50).
-
-If no GPE satisfies the CPU threshold condition, REST++ falls back to the default behavior (round-robin selection).
-
-.Example: Change CPU Load Threshold and Enable CPU Load Aware routing
-[source, console]
-$ gadmin config entry RESTPP.QueryRouting.TargetSelectionCPUThreshold 40
-$ gadmin config entry RESTPP.QueryRouting.Mode 1
-
-
-
-=== Local GPE Routing
-
-When `RESTPP.QueryRouting.Mode` is set to `2` (LocalGPE), REST++ forwards each query directly to the GPE co-located on the same node as the receiving RESTPP instance.
-
-This removes the network hop between RESTPP and a remote GPE, reducing query latency for high QPS workloads. It is most beneficial in multi-node or HA deployments where RESTPP would otherwise forward requests to a remote GPE.
-
-You can target a specific GPE by directing your requests to the RESTPP instance running on that GPE's node.
-
-.Example: Enable Local GPE routing
-[source, console]
+[source,console]
 ----
 $ gadmin config set RESTPP.QueryRouting.Mode 2
-$ gadmin config apply
-$ gadmin restart RESTPP -y
+$ gadmin config apply -y
+$ gadmin restart restpp -y
 ----
-After restarting RESTPP, all incoming queries handled by that RESTPP instance are forwarded to its local GPE.
+
+[#_specify_replica_to_run_query_on]
+== Run a query on a specific replica
+
+In a replicated cluster, you can choose the replica that runs a query.
+Set the `GSQL-REPLICA` header to the replica number when you call the xref:API:built-in-endpoints.adoc#_run_an_installed_query_post[Run Query endpoint].
+
+For example, to run the query on replica 1:
+
+[source,console]
+----
+$ curl -X POST -H "GSQL-REPLICA: 1" -d '{"p":{"id":"Tom","type":"person"}}' \
+  "http://localhost:14240/restpp/query/social/hello"
+----
+
+[#_legacy_concurrency_limits]
+== Legacy concurrency limits (deprecated)
+
+WARNING: The following settings are deprecated since 3.10.0 and will be removed in a future release.
+They are ignored when <<_workload_queues,workload queues>> are enabled.
+Use workload queues instead.
+
+[cols="2,3",options="header"]
+|===
+| Parameter | Description
+
+| `RESTPP.WorkLoadManager.MaxHeavyBuiltinQueries`
+| The maximum number of heavy built-in queries, such as those used by GraphStudio, that can run at the same time.
+
+| `RESTPP.WorkLoadManager.MaxConcurrentQueries`
+| The maximum number of other queries that can run at the same time.
+Heavy built-in queries are not counted.
+
+| `RESTPP.WorkLoadManager.MaxDelayQueueSize`
+| The maximum number of queries that can wait when `MaxConcurrentQueries` is reached.
+When the delay queue is full, new queries are rejected.
+|===
+
+For example, to allow 50 concurrent queries and 20 waiting queries:
+
+[source,console]
+----
+$ gadmin config set RESTPP.WorkLoadManager.MaxConcurrentQueries 50
+$ gadmin config set RESTPP.WorkLoadManager.MaxDelayQueueSize 20
+$ gadmin config apply -y
+$ gadmin restart restpp -y
+----
+
+You must xref:manage-services.adoc#_start_stop_or_restart_a_service[restart RESTPP] for the changes to take effect.
