@@ -83,6 +83,15 @@ Proxy users can now be explicitly created, dropped, and listed, rather than bein
 ** Supports verifying all base backups in an incremental backup chain using the `--chain` option.
 
 
+* [4.3.1] Introduced *xref:4.3@tigergraph-server:cluster-and-ha-management:strict-region-aware.adoc[Strict Region-Aware Mode]*, providing active-active high availability across three regions with resilience against regional failures.
+Users can optionally exclude one region from graph engine deployment to reduce write latency while maintaining read and write access across all three regions.
+
+* [4.3.1] Clusters on 4.2.7 with *xref:4.3@tigergraph-server:cluster-and-ha-management:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Strict Region-Aware Mode]* enabled can upgrade to 4.3.1 with no pre-upgrade steps. Strict mode settings and replica placement are preserved.
+
+* [4.3.1] *xref:4.3@tigergraph-server:cluster-and-ha-management:region-aware.adoc[Region awareness]* is now generally available (GA).
+
+* [4.3.1] *xref:4.3@tigergraph-server:installation:upgrade.adoc#_rolling_upgrade[Rolling upgrade]* is now generally available (GA).
+
 === Security and Access Control Enhancements
 
 * *xref:4.3@tigergraph-server:security:encrypting-connections.adoc[Mutual TLS (mTLS) Authentication]* enables certificate-based mutual authentication between clients and the server, strengthening connection security for external applications and services.
@@ -263,6 +272,28 @@ Third-party Vulnerability impacting TigerGraph: None
 [%autowidth, cols="4", separator=¦]
 |===
 ¦ Description ¦ Found In ¦ Workaround ¦ Fixed In
+
+¦Upgrading a 4.2.7 cluster that has xref:cluster-and-ha-management:strict-region-aware.adoc[strict region-aware mode] enabled to 4.3.0 can fail at `gadmin init kafka -y` with exit code 88.
+4.3.0 doesn't support strict mode, so the upgrade moves the GPE and GSE Kafka topics back to the standard replica placement.
+If the upgrade completes, the cluster no longer uses strict replica placement.
+¦4.3.0
+a¦Upgrade the cluster to 4.3.1 or later. No pre-upgrade steps are needed, and strict replica placement is preserved.
+
+For details, see xref:cluster-and-ha-management:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+¦4.3.1
+
+¦xref:cluster-and-ha-management:strict-region-aware.adoc[Strict region-aware mode] is not available in the xref:kubernetes:k8s-operator/index.adoc[Kubernetes Operator].
+¦4.2.7
+a¦Install TigerGraph on Linux to use strict region-aware mode.
+See xref:installation:bare-metal-install.adoc[].
+¦TBD
+
+¦After a `gadmin cluster expand` or `gadmin cluster shrink` operation completes, one or more RESTPP instances may be down even though the command reports that all steps completed successfully. Requests sent to an affected RESTPP instance fail until it is restarted.
+¦4.2.6
+a¦After the operation completes, run `gadmin status restpp`. If any RESTPP instance is not `Online`, start it with `gadmin start restpp`.
+
+For details, see xref:cluster-and-ha-management:expand-a-cluster.adoc#_verify_success_and_delete_temporary_files[Expand a Cluster] and xref:cluster-and-ha-management:shrink-a-cluster.adoc#_verify_success_and_delete_temporary_files[Shrink a Cluster].
+¦TBD
 
 ¦GraphStudio may over-enforce `READ_DATA` access controls, preventing users from executing path/search built-ins in Explore Graph when the traversal includes intermediate vertex or edge types for which they do not have `READ_DATA` access.
 ¦4.2.3
