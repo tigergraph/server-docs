@@ -1,6 +1,9 @@
-= Region Awareness (Preview)
+= Region Awareness
 //:page-aliases: region-aware:region-aware.adoc, region-aware:index.adoc
 :description: Overview of region awareness for TigerGraph servers.
+
+NOTE: Region awareness is generally available (GA) in 4.3.1 and later.
+In earlier 4.3 versions, it is a preview feature.
 
 Region awareness represents a more sophisticated High Availability (HA) configuration within TigerGraph servers. In contrast to standard xref:ha-overview.adoc[High Availability] clusters, region-aware clusters offer HA at the **region/zone level** rather than the **individual node level**.
 
@@ -93,7 +96,7 @@ This is not an either/or situation, you can enable region-awareness and CRR at t
 To enable region-aware, the following conditions must be met
 ====
 
-* Eligible for xref:ha-cluster.adoc#_system_requirements[High Availability Cluster]
+* Eligible for xref:ha-cluster.adoc#_system_requirements_minimal_configurations[High Availability Cluster]
 * All nodes contain region information
 * At least 3 regions/zones
 * Nodes are uniformly distributed in the region/zone. That is, the difference in the number of nodes in all regions/zones does not exceed 1
@@ -222,5 +225,24 @@ Disable region-awareness via xref:expand-a-cluster.adoc[Cluster Expand]
 $ gadmin cluster expand --region-aware=false
 ----
 
+[#_limitations]
+== Limitations
 
+Region awareness has the following known limitations:
 
+* *Kubernetes Operator:* xref:strict-region-aware.adoc[Strict Region-Aware Mode] is not available in the xref:kubernetes:k8s-operator/index.adoc[Kubernetes Operator].
+To use it, install TigerGraph on Linux.
+See xref:installation:bare-metal-install.adoc[].
++
+Region awareness itself is supported in the Kubernetes Operator 1.2.0 and later with TigerGraph 4.1.0 and later.
+See https://github.com/tigergraph/ecosys/blob/master/k8s/docs/03-deploy/region-awareness-with-pod-topology-spread-constraints.md[Enable Region Awareness with Pod Topology Spread Constraints].
+
+* *RESTPP instances after a cluster resize:* After a `gadmin cluster expand` or `gadmin cluster shrink` operation, including one that enables or disables region awareness, one or more RESTPP instances may be down even though the command reports success.
+Requests sent to an affected instance fail until it is restarted.
+After the operation, run `gadmin status restpp`.
+If any instance is not `Online`, run `gadmin start restpp`.
+For details, see xref:expand-a-cluster.adoc#_verify_success_and_delete_temporary_files[Expand a Cluster] and xref:shrink-a-cluster.adoc#_verify_success_and_delete_temporary_files[Shrink a Cluster].
+
+* *Upgrading a strict region-aware cluster:* 4.3.0 does not support Strict Region-Aware Mode.
+Upgrade a 4.2.7 cluster with strict mode enabled only to 4.3.1 or later.
+For details, see xref:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
