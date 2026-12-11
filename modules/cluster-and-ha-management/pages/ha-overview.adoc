@@ -40,6 +40,10 @@ NOTE: However, new interpreted and any existing queries can still be executed.
 NOTE: As a workaround, if the failed node cannot be recovered (e.g. hardware issue), full operation can be restored temporarily by the xref:remove-failed-node.adoc[removal of the failing nodes].
 For example, a 5 x 2 cluster with one node removed would become a 4x2 + 1, where 1 is the data partition that is not being replicated.
 
+NOTE: In an on-premises installation, old backups stored locally *may be corrupted* if a node fails.
+To achieve high availability for backups, consider storing them in cloud storage such as Amazon S3, Azure Blob Storage (ABS), or Google Cloud Storage (GCS).
+For setup details, see xref:backup-and-restore:configurations.adoc[Backup and Restore Configurations].
+
 === 3.9.2 and Below
 
 In addition to the considerations above, in versions 3.9.2 and below,
