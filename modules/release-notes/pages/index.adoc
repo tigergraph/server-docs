@@ -173,6 +173,19 @@ By default, TigerGraph automatically selects the appropriate mode.
 
 == Fixed issues
 
+=== Fixed and Improved in 4.3.1
+
+==== Functionality
+
+* Fixed an issue in GraphStudio Write Queries where running a new query overwrote the previous result. Each query run now opens its own result tab labeled with its request ID, and the tabs remain available when you navigate to other GraphStudio pages and back in the same browser session (APPS-3425).
+* Fixed an issue where RESTPP handler retirement could take longer than necessary in certain cases (CORE-6239).
+* Fixed an issue where GPE could use a `SysMinFreePct` threshold one percent lower than the configured value, both in logs and when determining the Critical memory state (CORE-6277).
+* Fixed an issue where a query writing output to an `s3://` file returned a generic error on an S3 write failure and could leave a partial object in S3. The query now returns error code `GSQL-5301` with the AWS error reason and cancels incomplete uploads (GLE-13707).
+
+==== Improvements
+
+* Added support for more librdkafka 2.8.0 producer properties in `System.CDC.ProducerConfig` (CORE-3377).
+
 === Fixed and Improved in 4.3.0-rc2
 
 ==== Functionality
