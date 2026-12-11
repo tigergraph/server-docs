@@ -264,6 +264,14 @@ Third-party Vulnerability impacting TigerGraph: None
 |===
 ¦ Description ¦ Found In ¦ Workaround ¦ Fixed In
 
+¦A distributed query that writes a `FILE` to S3 creates one output file per GPE. Re-running the query replaces only the files written by the GPEs used in that run.
+Files written by GPEs that the re-run doesn't use stay in the output folder, for example after the coordinator or a replica changes, or after a cluster expand or shrink.
+Reading every `GPE_*` file in the folder can then mix results from different runs.
+¦
+a¦Before re-running the query, delete the old `GPE_*` files for that output, or write each run to a new folder.
+For details, see xref:{page-component-version}@gsql-ref:querying:write-output-to-cloud.adoc#_prevent_file_path_conflicts[Prevent File Path Conflicts].
+¦TBD
+
 ¦GraphStudio may over-enforce `READ_DATA` access controls, preventing users from executing path/search built-ins in Explore Graph when the traversal includes intermediate vertex or edge types for which they do not have `READ_DATA` access.
 ¦4.2.3
 a¦Use GSQL as a workaround, as it supports type-level `READ_DATA` access controls and is not subject to this over-enforcement.
