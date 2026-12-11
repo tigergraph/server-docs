@@ -181,6 +181,10 @@ By default, TigerGraph automatically selects the appropriate mode.
 * Fixed an issue where RESTPP handler retirement could take longer than necessary in certain cases (CORE-6239).
 * Fixed an issue where GPE could use a `SysMinFreePct` threshold one percent lower than the configured value, both in logs and when determining the Critical memory state (CORE-6277).
 * Fixed an issue where a query writing output to an `s3://` file returned a generic error on an S3 write failure and could leave a partial object in S3. The query now returns error code `GSQL-5301` with the AWS error reason and cancels incomplete uploads (GLE-13707).
+* Fixed an issue where creating a loading job failed on RHEL 10 because the bundled `libselinux` library was incompatible. The installer now uses the system `libselinux` library (CORE-5981).
+* Fixed an issue where GSE could crash with a divide-by-zero error (SIGFPE) at startup when a GSE instance owned only one partition group (CORE-6283, CORE-6302).
+* Fixed an issue where backup error messages named GSE as the failing service even when the failing replica was GPE (TP-11048).
+* Fixed an issue where `nginx.conf` was not regenerated after a node repave. `gadmin start` now re-renders the NGINX configuration (TP-11143).
 
 ==== Improvements
 
