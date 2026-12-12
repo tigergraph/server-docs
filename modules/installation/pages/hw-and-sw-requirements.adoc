@@ -59,6 +59,9 @@ The software has been tested on the operating systems listed below:
 | Debian 10 & 11
 | ✓
 
+| Debian 13 (4.3.1 and later)
+| ✓
+
 | Suse 12
 | ✓
 
@@ -124,6 +127,20 @@ The `binutils` package is included in the above installation command but is only
 
 If you are running TigerGraph on a multi-node cluster, you *must* install, configure and run the NTP (Network Time Protocol) daemon service.
 This service will synchronize system time among all cluster nodes.
+
+[NOTE]
+====
+Starting from 4.3.1, multi-node clusters on Debian 13 use `chrony` instead of NTP for time synchronization, because Debian 13 no longer provides the `ntp` package.
+
+Install the `chrony` package on each node before you run the installer:
+
+[source,console]
+----
+sudo apt-get install chrony
+----
+
+The TigerGraph installer configures `/etc/chrony/chrony.conf` and enables the `chrony` service on every node.
+====
 
 [#_fw]
 === Firewall
