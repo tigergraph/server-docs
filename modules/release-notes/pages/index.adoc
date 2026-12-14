@@ -189,6 +189,7 @@ By default, TigerGraph automatically selects the appropriate mode.
 ==== Improvements
 
 * Added support for more librdkafka 2.8.0 producer properties in `System.CDC.ProducerConfig` (CORE-3377).
+* Added the `S3Proxy`, `S3ProxyFile`, and `S3NoProxy` settings, which let query output to S3 connect through an HTTP or HTTPS proxy. When `s3_assume_role` is used, query output now honors `s3_region` and `s3_endpoint` instead of always looking up the bucket region in us-east-1 (CORE-6316).
 
 === Fixed and Improved in 4.3.0-rc2
 
