@@ -267,7 +267,7 @@ Third-party Vulnerability impacting TigerGraph: None
 ¦A distributed query that writes a `FILE` to S3 creates one output file per GPE. Re-running the query replaces only the files written by the GPEs used in that run.
 Files written by GPEs that the re-run doesn't use stay in the output folder, for example after the coordinator or a replica changes, or after a cluster expand or shrink.
 Reading every `GPE_*` file in the folder can then mix results from different runs.
-¦
+¦4.1.0
 a¦Before re-running the query, delete the old `GPE_*` files for that output, or write each run to a new folder.
 For details, see xref:{page-component-version}@gsql-ref:querying:write-output-to-cloud.adoc#_prevent_file_path_conflicts[Prevent File Path Conflicts].
 ¦TBD
