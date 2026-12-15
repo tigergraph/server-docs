@@ -94,6 +94,11 @@ Users can optionally exclude one region from graph engine deployment to reduce w
 
 * [4.3.1] Added support for *xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_certified_operating_systems[Debian 13]*. On Debian 13 multi-node clusters, time synchronization uses xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_ntp[`chrony`] instead of NTP, because Debian 13 no longer provides the `ntp` package.
 
+* [4.3.1] Added support for *xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_certified_operating_systems[RHEL 10.0 to 10.3]*.
+ 
+** Installation on RHEL 10 requires the `binutils` package.
+** The installer now warns on uncertified RHEL minor versions and blocks RHEL 11 and later unless `ALLOW_UNSUPPORTED_OS=true` is set. See *xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_rhel_version_check[RHEL version check]*.
+
 === Security and Access Control Enhancements
 
 * *xref:4.3@tigergraph-server:security:encrypting-connections.adoc[Mutual TLS (mTLS) Authentication]* enables certificate-based mutual authentication between clients and the server, strengthening connection security for external applications and services.
@@ -118,6 +123,8 @@ Added a new endpoint `GET /gsql/v1/sso/authnrequest` to retrieve available SSO a
 * Writing *xref:4.3@gsql-ref:querying:write-output-to-cloud.adoc[query output]* to S3-compatible storage (such as Ceph, MinIO, and Wasabi) is now supported using a configurable `s3_endpoint`, enabling integration with non-AWS storage systems.
 
 * Added support for specifying the S3 region using the *xref:savanna:graph-development:advanced-features/write2-s3.adoc[`s3_region`]* session parameter when writing *xref:4.3@gsql-ref:querying:write-output-to-cloud.adoc[query output]* to S3-compatible storage.
+
+* [4.3.1] Added support for writing *xref:4.3@gsql-ref:querying:write-output-to-cloud.adoc#_use_an_http_proxy[query output to S3 through an HTTP proxy]*. The new `S3Proxy`, `S3ProxyFile`, and `S3NoProxy` settings in `GPE.BasicConfig.Env` apply to both S3 and AWS STS requests. Use `S3ProxyFile` for a proxy that requires a user name and password.
 
 === API Enhancements
 
@@ -191,6 +198,7 @@ By default, TigerGraph automatically selects the appropriate mode.
 ==== Improvements
 
 * Added support for more librdkafka 2.8.0 producer properties in `System.CDC.ProducerConfig` (CORE-3377).
+* Added the `S3Proxy`, `S3ProxyFile`, and `S3NoProxy` settings, which let query output to S3 connect through an HTTP or HTTPS proxy. When `s3_assume_role` is used, query output now honors `s3_region` and `s3_endpoint` instead of always looking up the bucket region in us-east-1 (CORE-6316).
 
 === Fixed and Improved in 4.3.0-rc2
 
