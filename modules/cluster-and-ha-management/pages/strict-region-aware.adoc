@@ -415,10 +415,12 @@ Otherwise, GPE and GSE continue to run in the other two regions.
 [#_upgrade_a_strict_region_aware_cluster]
 == Upgrade a strict region-aware cluster
 
-Strict mode is supported in 4.2.7 and later 4.2 versions, and in 4.3.1 and later.
+Strict mode is supported in 4.3.1 and later, and in 4.2.7 and later 4.2 version(s).
 
 To upgrade a 4.2.7 cluster with strict mode enabled, xref:installation:upgrade.adoc[upgrade the cluster] to 4.3.1 or later.
 No pre-upgrade steps are needed.
+Use a full upgrade. A xref:installation:upgrade.adoc#_rolling_upgrade[rolling upgrade] from 4.2 to 4.3 is not supported.
+
 Strict 4.2.7 and 4.3.1 place the Kafka topics the same way, so the upgrade does not move any topic data.
 After the upgrade, strict mode remains enabled, and replica placement is unchanged.
 
