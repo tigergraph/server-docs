@@ -83,6 +83,22 @@ Proxy users can now be explicitly created, dropped, and listed, rather than bein
 ** Supports verifying all base backups in an incremental backup chain using the `--chain` option.
 
 
+* [4.3.1] Introduced *xref:4.3@tigergraph-server:cluster-and-ha-management:strict-region-aware.adoc[Strict Region-Aware Mode]*, providing active-active high availability across three regions with resilience against regional failures.
+Users can optionally exclude one region from graph engine deployment to reduce write latency while maintaining read and write access across all three regions.
+
+* [4.3.1] Clusters on 4.2.7 with *xref:4.3@tigergraph-server:cluster-and-ha-management:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Strict Region-Aware Mode]* enabled can upgrade to 4.3.1 with no pre-upgrade steps. Strict mode settings and replica placement are preserved.
+
+* [4.3.1] *xref:4.3@tigergraph-server:cluster-and-ha-management:region-aware.adoc[Region awareness]* is now generally available (GA).
+
+* [4.3.1] *xref:4.3@tigergraph-server:installation:upgrade.adoc#_rolling_upgrade[Rolling upgrade]* is now generally available (GA).
+
+* [4.3.1] Added support for *xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_certified_operating_systems[Debian 13]*. On Debian 13 multi-node clusters, time synchronization uses xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_ntp[`chrony`] instead of NTP, because Debian 13 no longer provides the `ntp` package.
+
+* [4.3.1] Added support for *xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_certified_operating_systems[RHEL 10.0 to 10.3]*.
+ 
+** Installation on RHEL 10 requires the `binutils` package.
+** The installer now warns on uncertified minor versions of RHEL and RHEL-compatible distributions and blocks RHEL 11 and later unless `ALLOW_UNSUPPORTED_OS=true` is set. See *xref:4.3@tigergraph-server:installation:hw-and-sw-requirements.adoc#_rhel_version_check[RHEL version check]*.
+
 === Security and Access Control Enhancements
 
 * *xref:4.3@tigergraph-server:security:encrypting-connections.adoc[Mutual TLS (mTLS) Authentication]* enables certificate-based mutual authentication between clients and the server, strengthening connection security for external applications and services.
@@ -107,6 +123,8 @@ Added a new endpoint `GET /gsql/v1/sso/authnrequest` to retrieve available SSO a
 * Writing *xref:4.3@gsql-ref:querying:write-output-to-cloud.adoc[query output]* to S3-compatible storage (such as Ceph, MinIO, and Wasabi) is now supported using a configurable `s3_endpoint`, enabling integration with non-AWS storage systems.
 
 * Added support for specifying the S3 region using the *xref:savanna:graph-development:advanced-features/write2-s3.adoc[`s3_region`]* session parameter when writing *xref:4.3@gsql-ref:querying:write-output-to-cloud.adoc[query output]* to S3-compatible storage.
+
+* [4.3.1] Added support for writing *xref:4.3@gsql-ref:querying:write-output-to-cloud.adoc#_use_an_http_proxy[query output to S3 through an HTTP proxy]*. The new `S3Proxy`, `S3ProxyFile`, and `S3NoProxy` settings in `GPE.BasicConfig.Env` apply to both S3 and AWS STS requests. Use `S3ProxyFile` for a proxy that requires a user name and password.
 
 === API Enhancements
 
@@ -163,6 +181,36 @@ By default, TigerGraph automatically selects the appropriate mode.
 
 
 == Fixed issues
+
+=== Fixed and Improved in 4.3.1
+
+==== Functionality
+
+* Fixed an issue in GraphStudio Write Queries where running a new query overwrote the previous result. Each query run now opens its own result tab labeled with its request ID, and the tabs remain available when you navigate to other GraphStudio pages and back in the same browser session (APPS-3425).
+* Fixed an issue where RESTPP handler retirement could take longer than necessary in certain cases (CORE-6239).
+* Fixed an issue where GPE could use a `SysMinFreePct` threshold one percent lower than the configured value, both in logs and when determining the Critical memory state (CORE-6277).
+* Fixed an issue where a query writing output to an `s3://` file returned a generic error on an S3 write failure and could leave a partial object in S3. The query now returns error code `GSQL-5301` with the AWS error reason and cancels incomplete uploads (GLE-13707).
+* Fixed an issue where creating a loading job failed on RHEL 10 because the bundled `libselinux` library was incompatible. The installer now uses the system `libselinux` library (CORE-5981).
+* Fixed an issue where GSE could crash with a divide-by-zero error (SIGFPE) at startup when a GSE instance owned only one partition group (CORE-6283, CORE-6302).
+* Fixed an issue where backup error messages named GSE as the failing service even when the failing replica was GPE (TP-11048).
+* Fixed an issue where `nginx.conf` was not regenerated after a node repave. `gadmin start` now re-renders the NGINX configuration (TP-11143).
+
+==== Improvements
+
+* Added support for more librdkafka 2.8.0 producer properties in `System.CDC.ProducerConfig` (CORE-3377).
+* Added the `S3Proxy`, `S3ProxyFile`, and `S3NoProxy` settings, which let query output to S3 connect through an HTTP or HTTPS proxy. When `s3_assume_role` is used, query output now honors `s3_region` and `s3_endpoint` instead of always looking up the bucket region in us-east-1 (CORE-6316).
+
+==== Security
+
+* Updated the bundled NGINX to 1.30.7 to fix a memory corruption flaw in the HTTP/2 module (CVE-2026-123007, "`NGINX2Root`"). HTTP/2 is not enabled in the default TigerGraph configuration. This update also addresses CVE-2026-123633, CVE-2026-123634, CVE-2026-121810, and CVE-2026-113425 (TP-11126).
+
+* Third-party Vulnerabilities NOT impacting TigerGraph:
++
+Fixed the following security vulnerabilities: CVE-2026-10722, CVE-2026-108106, CVE-2026-111943, CVE-2026-116590, CVE-2026-119210, CVE-2026-119276, CVE-2026-119279, CVE-2026-119280, CVE-2026-119281, CVE-2026-56855, CVE-2026-56857, CVE-2026-56866, CVE-2026-59171, CVE-2026-63209, CVE-2026-78659, CVE-2026-78660, CVE-2026-78661, CVE-2026-78662, CVE-2026-78663, CVE-2026-78667, CVE-2026-78669, CVE-2026-89407, CVE-2026-89425, CVE-2026-91776, CVE-2026-91777, CVE-2026-93451, CVE-2026-94439, CVE-2026-94440, CVE-2026-94448, CVE-2026-97030, CVE-2026-97031, CVE-2026-97032, CVE-2026-97045, and CVE-2026-97054.
++
+
+* Third-party Vulnerability impacting TigerGraph:
+** CVE-2026-114938 (`Java4Shell`) : Updated the bundled Eclipse Temurin OpenJDK to 17.0.21.1+2 to fix a memory corruption flaw in the Java Base64 decoder on CPUs that support AVX-512 VBMI (GLE-13936).
 
 === Fixed and Improved in 4.3.0-rc2
 
@@ -263,6 +311,28 @@ Third-party Vulnerability impacting TigerGraph: None
 [%autowidth, cols="4", separator=¦]
 |===
 ¦ Description ¦ Found In ¦ Workaround ¦ Fixed In
+
+¦Upgrading a 4.2.7 cluster that has xref:cluster-and-ha-management:strict-region-aware.adoc[strict region-aware mode] enabled to 4.3.0 can fail at `gadmin init kafka -y` with exit code 88.
+4.3.0 doesn't support strict mode, so the upgrade moves the GPE and GSE Kafka topics back to the standard replica placement.
+If the upgrade completes, the cluster no longer uses strict replica placement.
+¦4.3.0
+a¦Upgrade the cluster to 4.3.1 or later. No pre-upgrade steps are needed, and strict replica placement is preserved.
+
+For details, see xref:cluster-and-ha-management:strict-region-aware.adoc#_upgrade_a_strict_region_aware_cluster[Upgrade a strict region-aware cluster].
+¦4.3.1
+
+¦xref:cluster-and-ha-management:strict-region-aware.adoc[Strict region-aware mode] is not available in the xref:kubernetes:k8s-operator/index.adoc[Kubernetes Operator].
+¦4.2.7
+a¦Install TigerGraph on Linux to use strict region-aware mode.
+See xref:installation:bare-metal-install.adoc[].
+¦TBD
+
+¦After a `gadmin cluster expand` or `gadmin cluster shrink` operation completes, one or more RESTPP instances may be down even though the command reports that all steps completed successfully. Requests sent to an affected RESTPP instance fail until it is restarted.
+¦4.2.6
+a¦After the operation completes, run `gadmin status restpp`. If any RESTPP instance is not `Online`, start it with `gadmin start restpp`.
+
+For details, see xref:cluster-and-ha-management:expand-a-cluster.adoc#_verify_success_and_delete_temporary_files[Expand a Cluster] and xref:cluster-and-ha-management:shrink-a-cluster.adoc#_verify_success_and_delete_temporary_files[Shrink a Cluster].
+¦TBD
 
 ¦GraphStudio may over-enforce `READ_DATA` access controls, preventing users from executing path/search built-ins in Explore Graph when the traversal includes intermediate vertex or edge types for which they do not have `READ_DATA` access.
 ¦4.2.3
