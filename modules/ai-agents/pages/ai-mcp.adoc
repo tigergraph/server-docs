@@ -1,0 +1,440 @@
+= Connect an AI Agent Using MCP
+:description: Connect AI agents to TigerGraph databases using the TigerGraph Model Context Protocol (MCP) server.
+
+== Overview
+
+The TigerGraph Model Context Protocol (MCP) server allows AI agents to interact with TigerGraph databases through the link:https://modelcontextprotocol.io/[Model Context Protocol^] (MCP), an open standard that lets an AI agent call tools in an external system.
+
+The MCP server acts as an intermediary between an AI agent and a TigerGraph database. It exposes TigerGraph operations as tools that an AI agent can discover and invoke to retrieve information, run queries, manage graph data, and perform other database operations.
+
+The MCP server runs on the machine where your AI agent runs, not on the TigerGraph server, and connects to your TigerGraph deployment over the network. It works with self-managed deployments, including single-server deployments, and with TigerGraph Savanna. For Savanna, see xref:savanna:get-started:connect-agent-mcp.adoc[Connect AI tools with MCP].
+
+You can connect TigerGraph MCP to supported AI agents, including Claude Code, OpenAI Codex, GitHub Copilot CLI, Cursor, VS Code, and other MCP-compatible clients.
+
+== Before You Start
+
+Before installing and configuring TigerGraph MCP, make sure that:
+
+* Your TigerGraph deployment runs TigerGraph 4.1 or later. TigerGraph 4.2 or later is recommended for hybrid graph+vector search.
+* You have installed an MCP-compatible AI agent.
+* You have link:https://docs.astral.sh/uv/[uv^] on your `PATH`. The plugin runs the MCP server with `uvx`, which comes with `uv`. If you install the MCP server directly with `pip` instead, you need Python 3.10 or later.
+* You have the connection details for your TigerGraph deployment: its host address, and a username and password or an API token.
+
+CAUTION: Start on a test cluster, and review the agent's actions before it changes data, schema, or configuration.
+
+== Install the TigerGraph MCP Plugin
+
+You install the TigerGraph MCP plugin from the link:https://github.com/tigergraph/tigergraph[TigerGraph plugin marketplace^], which is hosted in the `tigergraph/tigergraph` GitHub repository.
+You add the marketplace to your agent once, using the repository name `tigergraph/tigergraph`. The marketplace is then available under the name `tigergraph`, and you install plugins from it by name. For example, `tigergraph@tigergraph` is the `tigergraph` plugin from the `tigergraph` marketplace.
+
+Select your AI agent to view the installation instructions.
+
+[tabs]
+====
+Claude Code::
++
+--
+. Add the TigerGraph marketplace:
++
+[source,bash]
+----
+claude plugin marketplace add tigergraph/tigergraph
+----
+
+. Install the MCP plugin:
++
+[source,bash]
+----
+claude plugin install tigergraph@tigergraph
+----
+
+To update the installed plugin, run:
+
+[source,bash]
+----
+claude plugin update tigergraph@tigergraph
+----
+--
+
+OpenAI Codex::
++
+--
+. Add the TigerGraph marketplace:
++
+[source,bash]
+----
+codex plugin marketplace add tigergraph/tigergraph
+----
+
+. Install the MCP plugin:
++
+[source,bash]
+----
+codex plugin add tigergraph@tigergraph
+----
+--
+
+GitHub Copilot CLI::
++
+--
+. Add the TigerGraph marketplace:
++
+[source,bash]
+----
+copilot plugin marketplace add tigergraph/tigergraph
+----
+
+. Install the MCP plugin:
++
+[source,bash]
+----
+copilot plugin install tigergraph@tigergraph
+----
+--
+
+Cursor and VS Code::
++
+--
+Cursor and VS Code do not install the MCP server from the marketplace. Add it to the agent's MCP configuration instead.
+
+For Cursor, add the following to your `~/.cursor/mcp.json` file:
+
+[source,json]
+----
+{
+  "mcpServers": {
+    "tigergraph": {
+      "command": "uvx",
+      "args": ["tigergraph-mcp"],
+      "env": {
+        "TG_HOST": "http://<host>",
+        "TG_USERNAME": "<username>",
+        "TG_PASSWORD": "<password>",
+        "TG_GRAPHNAME": "<graph>",
+        "TG_ALLOWED_TOOLS": "read-only"
+      }
+    }
+  }
+}
+----
+
+For VS Code, add the following to a workspace file at `.vscode/mcp.json`, or run *MCP: Open User Configuration* for a user-level file:
+
+[source,json]
+----
+{
+  "servers": {
+    "tigergraph": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["tigergraph-mcp"],
+      "env": {
+        "TG_HOST": "http://<host>",
+        "TG_USERNAME": "<username>",
+        "TG_PASSWORD": "<password>",
+        "TG_GRAPHNAME": "<graph>",
+        "TG_ALLOWED_TOOLS": "read-only"
+      }
+    }
+  }
+}
+----
+
+For the meaning of each variable, see <<_supported_environment_variables,Supported Environment Variables>>. For other MCP-compatible agents, see <<_configure_other_mcp_compatible_agents,Configure Other MCP-Compatible Agents>>.
+--
+====
+
+== Configure the MCP Server
+
+After installing the MCP plugin, configure the connection to your TigerGraph database. The configuration process depends on the AI agent you are using.
+
+=== Configure Claude Code
+
+Installing the plugin from a shell does not ask for connection details. Set them with the following command in a Claude Code session, or with `claude plugin configure tigergraph@tigergraph` from your shell:
+
+[source,text]
+----
+/plugin configure tigergraph@tigergraph
+----
+
+The plugin has the following options:
+
+* *TigerGraph host:* The address of your TigerGraph deployment. This is required.
+* *Username:* The TigerGraph username used for authentication. If you leave it empty, the plugin uses `tigergraph`.
+* *Password:* The password associated with the username.
+* *Default graph:* The graph to use by default. This is optional.
+* *API token:* An alternative authentication method. This is optional. If you provide an API token, it takes precedence over the password.
+* *Tools to offer:* The MCP tools to make available to the agent. Leave this empty to make all tools available. To start, set it to `read-only`, which offers only the tools that do not change anything.
+
+The password and API token are masked and stored securely rather than in a settings file.
+
+To change the options later, run `/plugin`, open the *Installed* tab, select *TigerGraph (Self-Managed MCP)*, and select *Configure options*. You do not need to reinstall the plugin.
+
+=== Configure OpenAI Codex and GitHub Copilot CLI
+
+Codex and GitHub Copilot CLI do not prompt for connection details. Provide them in a `.env` file.
+
+For username and password authentication:
+
+[source,properties]
+----
+TG_HOST=http://<host>
+TG_USERNAME=<username>
+TG_PASSWORD=<password>
+TG_GRAPHNAME=<graph>
+TG_ALLOWED_TOOLS=read-only
+----
+
+`TG_GRAPHNAME` is optional. You can omit it when working with multiple graphs and specify the graph in your request.
+
+`TG_ALLOWED_TOOLS=read-only` offers only the tools that do not change anything. Remove or change it when you want the agent to load data or change the schema.
+
+For API token authentication, use the following configuration instead of the username and password:
+
+[source,properties]
+----
+TG_HOST=http://<host>
+TG_GRAPHNAME=<graph>
+TG_API_TOKEN=<api-token>
+TG_ALLOWED_TOOLS=read-only
+----
+
+You can also use `TG_JWT_TOKEN` for JWT-based authentication. See xref:user-access:jwt-token.adoc[].
+When an API token or JWT token is configured, the MCP server uses token-based authentication and ignores the username and password.
+
+The MCP server loads the first `.env` file it finds in its working directory or a parent directory. Environment variables take precedence over values in the `.env` file. The working directory differs between the two agents:
+
+* *OpenAI Codex:* The plugin runs from its installation directory under your home directory, so place `.env` in your home directory.
+* *GitHub Copilot CLI:* The plugin runs from the directory where you launch the CLI, so place `.env` in your home directory when you work under it, or in your project directory and launch the CLI from there.
+
+=== Supported Environment Variables
+
+The following environment variables configure the TigerGraph connection:
+
+[cols="1,1,2",options="header"]
+|===
+| Variable | Default | Description
+
+| `TG_HOST`
+| `http://127.0.0.1`
+| TigerGraph instance URL.
+
+| `TG_GRAPHNAME`
+| _(empty)_
+| Name of the graph to connect to. Optional.
+
+| `TG_USERNAME`
+| `tigergraph`
+| TigerGraph username.
+
+| `TG_PASSWORD`
+| `tigergraph`
+| Password associated with the TigerGraph username.
+
+| `TG_API_TOKEN`
+| _(empty)_
+| API token used for authentication.
+
+| `TG_JWT_TOKEN`
+| _(empty)_
+| JWT token used for authentication.
+
+| `TG_SECRET`
+| _(empty)_
+| GSQL secret, if required.
+
+| `TG_ALLOWED_TOOLS`
+| _(all tools)_
+| The MCP tools to offer. Use `read-only` to offer only the tools that do not change anything.
+
+| `TG_RESTPP_PORT`
+| `9000`
+| RESTPP service port.
+
+| `TG_GS_PORT`
+| `14240`
+| GSQL service port.
+
+| `TG_SSL_PORT`
+| `443`
+| SSL service port.
+
+| `TG_TGCLOUD`
+| `false`
+| Specifies whether the connection is to a TigerGraph Cloud instance.
+
+| `TG_CERT_PATH`
+| _(empty)_
+| Path to the certificate file, if required.
+|===
+
+For other settings, including multiple connection profiles, see the link:https://github.com/tigergraph/tigergraph-mcp#readme[TigerGraph MCP documentation^].
+
+=== Configure Other MCP-Compatible Agents
+
+For agents that do not use the TigerGraph marketplace plugin, you can install the MCP server directly.
+
+Install the TigerGraph MCP package:
+
+[source,bash]
+----
+pip install tigergraph-mcp
+----
+
+Then add the following configuration to the MCP configuration file supported by your agent:
+
+[source,json]
+----
+{
+  "mcpServers": {
+    "tigergraph": {
+      "command": "tigergraph-mcp",
+      "env": {
+        "TG_HOST": "http://<host>",
+        "TG_USERNAME": "<username>",
+        "TG_PASSWORD": "<password>",
+        "TG_GRAPHNAME": "<graph>",
+        "TG_ALLOWED_TOOLS": "read-only"
+      }
+    }
+  }
+}
+----
+
+For API token authentication, replace the username and password entries with:
+
+[source,json]
+----
+"TG_API_TOKEN": "<api-token>"
+----
+
+The configuration file location and supported settings depend on the AI agent. Refer to the respective agent's documentation for details.
+
+=== Authentication and Permissions
+
+The TigerGraph MCP server connects to the database using the configured credentials or token. The permissions of that TigerGraph user determine which operations the agent can perform.
+
+Use a dedicated GSQL user that has only the privileges the agent needs, rather than the `tigergraph` superuser. If you leave the username empty, the MCP server connects as `tigergraph`. See xref:user-access:user-management.adoc[] and xref:user-access:role-management.adoc[].
+
+Store credentials and tokens securely. Do not include them in prompts or commit them to source control.
+
+== Verify the Connection
+
+After configuring the MCP server, restart or reload your AI agent so that it can discover the TigerGraph MCP tools.
+
+Then ask your AI agent to perform a basic operation, for example:
+
+[source,text]
+----
+List all graphs available in my TigerGraph database.
+----
+
+If the agent returns your graph names, the connection is working.
+
+In Claude Code, you can also run `/mcp` and check that `plugin:tigergraph:tigergraph` is connected.
+
+If the connection fails, verify the TigerGraph host, authentication credentials, graph name, and network connectivity.
+
+== Use the TigerGraph MCP Server
+
+Once the connection is established, you can interact with your TigerGraph database using natural-language instructions. Start with requests that only read data.
+
+=== Explore Graphs and Schemas
+
+Retrieve graph information and inspect the schema.
+
+Example prompts:
+
+* List all graphs in my TigerGraph database.
+* Show the schema of the `SocialNet` graph.
+* List the vertex and edge types in the graph.
+
+=== Query Graph Data
+
+Retrieve and explore graph data using the available query tools.
+
+Example prompts:
+
+* Find all vertices of type `Person`.
+* Retrieve the neighbors of a specified vertex.
+* Show the edges connected to a particular vertex.
+
+=== Manage Graph Data
+
+Perform graph and data operations using the available MCP tools.
+
+Example prompts:
+
+* Create a new vertex in the graph.
+* Retrieve the attributes of a specific vertex.
+* Update an existing vertex.
+* Delete a specified edge.
+
+NOTE: Operations that modify or delete graph data require appropriate database privileges and are not available with the `read-only` tool set. Review the requested operation before allowing the AI agent to run it.
+
+=== Load Data
+
+Use the available loading tools to work with data-loading operations.
+
+Example prompts:
+
+* Show the loading jobs available for this graph.
+* Retrieve the status of a loading job.
+* Help me load data into the graph.
+
+=== Perform Vector Search
+
+For TigerGraph deployments that support hybrid graph+vector search, use the available vector-search tools to perform similarity searches.
+
+Example prompts:
+
+* Search for vertices similar to a given vector.
+* Find records related to a particular embedding.
+* Perform a vector similarity search on the specified graph.
+
+== What the MCP Plugin Downloads and Sends
+
+* *Download:* On first start, `uvx` downloads the pinned `tigergraph-mcp` package and its dependencies from PyPI. After that, it uses its cache.
+* *Network:* The MCP server connects only to the TigerGraph host you configure. It sends that host your credentials and the requests the agent makes.
+* *Local files:* Tools that load data or vectors from a file read the file the agent specifies and send its contents to your TigerGraph host.
+* *No telemetry:* The plugin does not collect usage data or send anything to TigerGraph or other third parties.
+
+== Air-Gapped Installation
+
+The plugin needs internet access, because adding the marketplace uses GitHub and `uvx` downloads the package from PyPI. For environments without internet access, install the TigerGraph MCP package from locally available Python packages:
+
+. On a machine with internet access, download the package and its dependencies:
++
+[source,bash]
+----
+pip download tigergraph-mcp -d wheelhouse
+----
+
+. Transfer the `wheelhouse` directory to the air-gapped environment.
+
+. Install the package from the downloaded files:
++
+[source,bash]
+----
+pip install --no-index --find-links=wheelhouse tigergraph-mcp
+----
+
+. Configure the MCP server in your AI agent as described in <<_configure_other_mcp_compatible_agents,Configure Other MCP-Compatible Agents>>, using the local `tigergraph-mcp` executable and the required connection environment variables.
+
+== Security Considerations
+
+The MCP server provides tools that can read and modify TigerGraph data. Some operations can also create or remove graphs, modify schemas, and run queries or loading jobs.
+
+Follow these precautions:
+
+* Use a dedicated TigerGraph account with only the permissions required for the intended operations.
+* Start with the `read-only` tool set, and widen it only when the agent needs to change data or the schema.
+* Test in a non-production environment before using the MCP server in production.
+* Review the agent's proposed actions before allowing operations that modify data or schemas.
+* Do not expose passwords, API tokens, or other credentials in prompts or conversation messages.
+
+For more guidance on securing your deployment, see xref:security:security-checklist.adoc[].
+
+== Migrate from the Previous TigerGraph MCP Marketplace
+
+If you added the marketplace with `claude plugin marketplace add tigergraph/tigergraph-mcp`, your installed plugin continues to work and receive updates. To switch to the `tigergraph/tigergraph` marketplace, follow the link:https://github.com/tigergraph/tigergraph#already-added-the-marketplace-from-tigergraph-mcp[migration steps^]. Switching uninstalls the plugin, so you enter your connection details again.

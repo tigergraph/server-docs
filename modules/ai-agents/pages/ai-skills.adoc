@@ -1,0 +1,143 @@
+= Use TigerGraph Agent Skills
+:description: Install and use TigerGraph Agent Skills to help AI agents understand and administer self-managed TigerGraph clusters.
+
+== Overview
+
+TigerGraph Agent Skills provide TigerGraph-specific instructions that help AI agents understand TigerGraph cluster architecture and perform command-line operations.
+
+A skill is a set of written instructions that an AI agent reads before it acts. TigerGraph Agent Skills are distributed as the `tigergraph-skills` plugin, which includes two skills:
+
+* `tigergraph-cli`: Explains how to use `gadmin`, `gsql`, and cluster commands such as `grun`, `gssh`, and `gcollect` on a TigerGraph node.
+* `tigergraph-cluster`: Explains TigerGraph services, partitions, replicas, and how queries and data loading operations flow through a cluster.
+
+TigerGraph Agent Skills do not connect to the database themselves. The agent runs TigerGraph commands in its own shell. To perform cluster operations, it must run on a TigerGraph node with the required operating-system permissions.
+
+The agent can run directly on a TigerGraph server. For a single-server deployment, run the agent on that server. For a multi-node cluster, run the agent on any cluster node. From that node, commands such as `grun` can execute operations across the other nodes.
+
+
+For more information, see the link:https://github.com/tigergraph/tigergraph/tree/main/plugins/tigergraph-skills[TigerGraph Skills repository^].
+
+== Before You Start
+
+Before installing TigerGraph Agent Skills, make sure that:
+
+* You have installed a supported AI agent: Claude Code, OpenAI Codex, GitHub Copilot CLI, or another agent that supports loading `SKILL.md` files, such as Cursor.
+* Your deployment is a self-managed TigerGraph deployment running TigerGraph 3.10 or later. Features that need a newer release are marked in the skills with version tags, such as `[4.1+]`. Check your TigerGraph version before using these features.
+* If you want the agent to perform cluster operations, you can run it on a TigerGraph node as the TigerGraph OS user.
+
+NOTE: TigerGraph Agent Skills are intended for self-managed TigerGraph deployments. To connect an AI agent to a TigerGraph Savanna database, use the MCP plugin. See xref:savanna:get-started:connect-agent-mcp.adoc[Connect AI tools with MCP].
+
+CAUTION: Start on a test cluster. Keep your agent's permission prompts enabled for commands that change the cluster state. Review the agent's proposed actions before allowing configuration changes, schema changes, or backup restoration.
+
+== Install TigerGraph Agent Skills
+
+TigerGraph Agent Skills are available through the link:https://github.com/tigergraph/tigergraph[TigerGraph plugin marketplace^]. The marketplace is hosted in the `tigergraph/tigergraph` GitHub repository, from which your AI agent installs plugins.
+
+You add the marketplace to your agent once, using the repository name `tigergraph/tigergraph`. The marketplace is then available under the name `tigergraph`, and you install plugins from it by name. For example, `tigergraph-skills@tigergraph` is the `tigergraph-skills` plugin from the `tigergraph` marketplace.
+Select your AI agent to view the installation instructions.
+
+[tabs]
+====
+Claude Code::
++
+--
+To install TigerGraph Agent Skills, run:
+
+[source,bash]
+----
+claude plugin marketplace add tigergraph/tigergraph
+claude plugin install tigergraph-skills@tigergraph
+----
+
+To update the installed plugin, run:
+
+[source,bash]
+----
+claude plugin update tigergraph-skills@tigergraph
+----
+--
+
+OpenAI Codex::
++
+--
+To install TigerGraph Agent Skills, run:
+
+[source,bash]
+----
+codex plugin marketplace add tigergraph/tigergraph
+codex plugin add tigergraph-skills@tigergraph
+----
+--
+
+GitHub Copilot CLI::
++
+--
+To install TigerGraph Agent Skills, run:
+
+[source,bash]
+----
+copilot plugin marketplace add tigergraph/tigergraph
+copilot plugin install tigergraph-skills@tigergraph
+----
+--
+
+Cursor and Other Agents::
++
+--
+To install TigerGraph Agent Skills in an agent that supports the Agent Skills format, use the link:https://skills.sh[Skills CLI^]:
+
+[source,bash]
+----
+npx skills add tigergraph/tigergraph
+----
+
+NOTE: This command installs TigerGraph Agent Skills. It does not install or configure the TigerGraph MCP server.
+--
+====
+
+== Available Skills
+
+The TigerGraph Skills plugin includes the following skills.
+
+=== TigerGraph CLI
+
+The `tigergraph-cli` skill explains how to use TigerGraph command-line tools on a node, including `gadmin`, `gsql`, and cluster commands such as `grun`, `gssh`, and `gcollect`.
+
+Use this skill when you want an AI agent to help you:
+
+* Check the status of TigerGraph services and investigate why a service is down.
+* Read and investigate TigerGraph logs.
+* Troubleshoot queries or REST calls that hang, fail, or time out, and loading jobs that fail or load fewer rows than expected.
+* Change TigerGraph configuration.
+* Perform backup operations.
+* Determine whether a command is appropriate and safe for a particular operation.
+
+=== TigerGraph Cluster
+
+The `tigergraph-cluster` skill explains how TigerGraph works internally and how its components interact in a cluster. It provides information about cluster architecture and behavior rather than instructions for executing command-line operations.
+
+Use this skill when you want an AI agent to help you:
+
+* Understand TigerGraph services and their roles, including service names found in `gadmin status` output or logs.
+* Understand the partition and replica model.
+* Plan cluster size, high availability, and disaster recovery across sites.
+* Investigate high availability and failover behavior.
+* Understand how schema changes, data loading, and queries flow through a cluster.
+* Diagnose cluster behavior and identify relevant services when investigating an issue.
+
+== Use TigerGraph Agent Skills
+
+After installing the Skills plugin, ask your AI agent a TigerGraph-related question or describe an administration task.
+
+For example, you can ask:
+
+* Check the health of this TigerGraph cluster and tell me if anything needs attention.
+* Help me investigate why a backup failed.
+* Explain the role of the services running on this TigerGraph node.
+* Explain how partitions and replicas work in my TigerGraph cluster.
+
+The AI agent uses the relevant skill instructions to understand TigerGraph commands and cluster concepts. When asked to perform an operation, it uses the command-line tools available in its environment.
+
+The skills instruct the agent to warn about potential downtime and data loss and to request confirmation before risky operations. However, these instructions do not prevent the agent from executing commands.
+
+The Skills plugin provides instructions only; it does not grant access or permissions. The agent must already have the required access to the TigerGraph environment and command-line tools to perform operations.
