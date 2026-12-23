@@ -1,0 +1,59 @@
+= AI Agents
+:description: Connect AI agents to TigerGraph databases and use TigerGraph-specific skills for database and cluster operations.
+:page-aliases: getting-started:ai-agents.adoc
+
+AI agents can help you work with TigerGraph databases using natural-language instructions.
+An AI agent, such as Claude Code, OpenAI Codex, GitHub Copilot CLI, or Cursor, reads your request, decides which commands or tools to run, runs them, and reports the results.
+On its own, an agent cannot connect to your TigerGraph database or operate a TigerGraph deployment.
+TigerGraph provides two integrations that add these abilities.
+
+You can use either integration independently or combine them, depending on your requirements.
+
+== AI Agent Integrations
+
+TigerGraph provides two integrations for AI agents, both installed as plugins from the link:https://github.com/tigergraph/tigergraph[TigerGraph plugin marketplace^]:
+
+* *TigerGraph MCP (`tigergraph`):* Connects an AI agent to a TigerGraph database through the Model Context Protocol (MCP) and provides tools to explore graph schemas, query data, manage graph data, and perform other supported database operations.
+* *TigerGraph Agent Skills (`tigergraph-skills`):* Provides TigerGraph-specific instructions that help AI agents understand TigerGraph and perform cluster administration tasks using TigerGraph command-line tools.
+
+== What You Can Do
+
+With these integrations, you can use natural-language instructions to:
+
+* *Explore graph data:* Inspect graph schemas, vertices, edges, and their relationships.
+* *Query databases:* Generate and run GSQL and supported Cypher queries.
+* *Manage graph data:* Retrieve and modify graph data using the available MCP tools and your database permissions.
+* *Manage clusters:* Use TigerGraph commands to inspect cluster status, understand cluster services, review logs, and perform administration tasks.
+* *Troubleshoot operations:* Investigate database and cluster issues with assistance from TigerGraph-specific knowledge.
+
+The operations available to an AI agent depend on the installed integration, the configured environment, and the permissions granted to the agent.
+
+== Choose an Integration
+
+Choose an integration based on the operations you want your AI agent to perform.
+
+[cols="1,2,2",options="header"]
+|===
+| Integration | Use it for | Requirements
+
+| TigerGraph MCP
+| Interacting with a connected TigerGraph database, including exploring schemas, querying data, and performing supported data operations.
+| TigerGraph 4.1 or later, network access to the TigerGraph deployment, its connection details, and `uv` on the agent's machine.
+
+| TigerGraph Agent Skills
+| Understanding TigerGraph architecture and performing cluster administration using `gadmin`, `gsql`, and cluster commands such as `grun` and `gscp`.
+| A self-managed TigerGraph deployment running TigerGraph 3.10 or later, and shell access on a TigerGraph node as the TigerGraph OS user.
+|===
+
+You can use both integrations together when you need database access as well as cluster administration capabilities.
+
+In this section, a cluster also includes a single-server deployment.
+
+NOTE: TigerGraph Agent Skills are intended for self-managed deployments. For TigerGraph Savanna, use TigerGraph MCP. See xref:savanna:get-started:connect-agent-mcp.adoc[Connect AI tools with MCP].
+
+== Get Started
+
+Choose the guide for the integration you want to use:
+
+* xref:mcp.adoc[Connect an AI Agent Using MCP]: Install the TigerGraph MCP plugin and connect your AI agent to a TigerGraph database.
+* xref:skills.adoc[Use TigerGraph Agent Skills]: Install and use TigerGraph Agent Skills to help your AI agent understand TigerGraph and perform cluster administration tasks.
